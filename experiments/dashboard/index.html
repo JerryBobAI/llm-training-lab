@@ -43,7 +43,8 @@
 
   .tabpane { display: none; }
   .tabpane.active { display: block; }
-  .card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 24px 26px; margin-bottom: 22px; }
+  /* 大卡统一平铺：外层不再描边缩进，层级交给 h2 与内部盒子（tips/stat/dg-card 自带边框） */
+  .card { background: none; border: none; padding: 0; margin-bottom: 30px; }
   .card.bare { background: none; border: none; padding: 12px 0 0; }
   .card h2 { font-size: 19px; font-weight: 700; letter-spacing: -0.01em; margin-bottom: 8px; }
   .lead { color: var(--muted); font-size: 13.5px; margin-bottom: 12px; }
@@ -165,6 +166,22 @@
   .g-detail b { color: var(--accent); }
   .g-detail i { color: var(--muted); }
   .footer-tip { text-align: center; color: var(--muted); font-size: 12.5px; padding: 10px 0 0; }
+  /* ── 左侧页面目录（宽屏固定，点击切 tab + 定位，scrollspy 高亮） ── */
+  .tabpane h2 { scroll-margin-top: 118px; }
+  #page-toc { display: none; }
+  @media (min-width: 1420px) {
+    #page-toc { display: block; position: fixed; top: 118px; left: max(12px, calc(50vw - 694px)); width: 186px;
+      max-height: calc(100vh - 150px); overflow-y: auto; padding-right: 4px; z-index: 40; }
+    #page-toc::-webkit-scrollbar { width: 5px; }
+    #page-toc::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+  }
+  #page-toc .toc-g { margin-bottom: 16px; }
+  #page-toc .toc-gh { font-size: 11px; font-weight: 700; color: var(--text); cursor: pointer; margin-bottom: 4px; letter-spacing: 0.02em; }
+  #page-toc .toc-gh:hover { color: var(--link); }
+  #page-toc a { display: block; font-size: 11.5px; line-height: 1.45; color: var(--muted); text-decoration: none;
+    padding: 2px 0 2px 10px; border-left: 2px solid transparent; cursor: pointer; }
+  #page-toc a:hover { color: var(--text); }
+  #page-toc a.on { color: var(--link); border-left-color: var(--link); font-weight: 600; }
 </style>
 <link rel="stylesheet" href="hljs-github.min.css">
 <script src="echarts.min.js"></script>
@@ -172,6 +189,7 @@
 <script src="highlight.min.js"></script>
 </head>
 <body>
+<nav id="page-toc" aria-label="页面目录"></nav>
 <div class="wrap">
   <div class="title-row">
     <div>
@@ -1388,6 +1406,69 @@ function showTab(n) {
   }
   if (n === 2) initMmCharts();
   window.scrollTo(0, tabScroll[n] || 0);
+  if (typeof tocSpy === 'function') requestAnimationFrame(tocSpy);
+}
+
+/* ── 左侧页面目录：按 pane 扫描 h2 自动建档，宽屏固定显示。
+   注意：1004 行起的"Tab3 增补"卡片实际在 pane3 外（.wrap 直接子级），任何 tab 都显示 → 归入共享组 ── */
+const TOC_SHORT = {
+  1: ['把一个 GPT 看穿', '冒烟实测（nanoGPT）', '触发正式复现', '源码导读 · 五片段'],
+  2: ['minimind 在干嘛', '全链路讲解'],
+  3: ['MLX-LM 工程微调', '三条路线对比', '工程配方与数据格式', '冒烟实测（MLX-LM）', '基座 vs 微调对照', '六候选 LoRA 收官'],
+  0: ['学习路径', '三天时间线', '基座升级 0.6B→4B', '规模×检索质量矩阵', '评测方法论',
+      '失败实验标本室', 'Agent×ML 迁移表', '架构预留', '学习迭代记录']
+};
+function tocSharedH2() {
+  return [...document.querySelectorAll('.wrap h2')].filter(h => !h.closest('.tabpane'));
+}
+(function buildToc() {
+  const nav = document.getElementById('page-toc');
+  if (!nav) return;
+  const GROUPS = [
+    { n: 1, title: '① nanoGPT', scope: '#pane1' },
+    { n: 2, title: '② minimind', scope: '#pane2' },
+    { n: 3, title: '③ MLX-LM', scope: '#pane3' },
+    { n: 0, title: '◆ 全场战果（tab 外共享）', scope: null },
+  ];
+  for (const gp of GROUPS) {
+    const hs = gp.scope ? [...document.querySelectorAll(gp.scope + ' h2')] : tocSharedH2();
+    if (!hs.length) continue;
+    const g = document.createElement('div'); g.className = 'toc-g';
+    const gh = document.createElement('div'); gh.className = 'toc-gh';
+    gh.textContent = gp.title;
+    gh.onclick = () => {
+      if (gp.n) { showTab(gp.n); window.scrollTo(0, 0); }
+      else if (hs[0]) hs[0].scrollIntoView();
+    };
+    g.appendChild(gh);
+    hs.forEach((h, i) => {
+      h.id = 'sec-' + gp.n + '-' + i;
+      const a = document.createElement('a');
+      a.textContent = (TOC_SHORT[gp.n] && TOC_SHORT[gp.n][i]) || h.textContent.trim().slice(0, 14);
+      a.dataset.pane = gp.n; a.dataset.idx = i; a.dataset.target = h.id;
+      a.onclick = () => {
+        if (gp.n && !document.getElementById('pane' + gp.n).classList.contains('active')) showTab(gp.n);
+        setTimeout(() => document.getElementById(a.dataset.target).scrollIntoView(), 30);
+      };
+      g.appendChild(a);
+    });
+    nav.appendChild(g);
+  }
+  window.addEventListener('scroll', () => requestAnimationFrame(tocSpy), { passive: true });
+})();
+function tocSpy() {
+  const pane = document.querySelector('.tabpane.active');
+  const pn = pane ? pane.id : null;
+  let best = null;
+  document.querySelectorAll('#page-toc a[data-target]').forEach(a => {
+    const h = document.getElementById(a.dataset.target);
+    if (!h) return;
+    const hp = h.closest('.tabpane');
+    if (hp && (!pane || hp.id !== pn)) return;   // 非活跃 tab 的节不参与高亮
+    if (h.getBoundingClientRect().top <= 140) best = a;
+  });
+  document.querySelectorAll('#page-toc a.on').forEach(a => a.classList.remove('on'));
+  if (best) best.classList.add('on');
 }
 async function runJob(key, btn) {
   if (btn) { btn.disabled = true; btn.textContent = '已触发…'; }
