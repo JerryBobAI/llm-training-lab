@@ -15,6 +15,7 @@ import re
 import subprocess
 import threading
 import time
+import urllib.request
 from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -492,6 +493,41 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _interview_review(self, body):
+        # 面试演练 AI 批改：judge_quiz.py 同款 deepseek 三档判卷（知识在 lora.md，问法在题库）
+        q, ref, ans = (str(body.get(k, "")).strip() for k in ("q", "ref", "ans"))
+        if not q or not ans:
+            self._json({"error": "q/ans 为空"}, 400)
+            return
+        sys_prompt = (
+            "你是 LLM 训练工程岗位的严格面试官。给你：面试题、参考要点、候选人回答。"
+            "对照要点评分：2=关键要点都答到且无错误；1=答到部分要点或方向正确但缺深度；"
+            "0=有事实错误/编造/答非所问。数字错误按 0 分处理。"
+            '只输出 JSON：{"score": n, "comment": "两三句点评：先说答到了什么，再指出缺失或错误的要点"}')
+        try:
+            conf = json.load(open(os.path.expanduser("~/.claude/settings.json")))["env"]
+            api = conf["OPENAI_API_BASE"].rstrip("/") + "/chat/completions"
+            req = urllib.request.Request(
+                api, data=json.dumps({
+                    "model": conf.get("OPENAI_MODEL", "deepseek-chat"),
+                    "messages": [{"role": "system", "content": sys_prompt},
+                                 {"role": "user", "content":
+                                  f"面试题：{q}\n\n参考要点：{ref}\n\n候选人回答：{ans}"}],
+                    "temperature": 0}).encode(),
+                headers={"Authorization": f"Bearer {conf['OPENAI_API_KEY']}",
+                         "Content-Type": "application/json"})
+            # 本地直连兜底（ProxyHandler({}) 屏蔽系统代理）；公司网 DNS 劫持 deepseek 时，
+            # 在 settings.json env 设 OPENAI_PROXY=http://127.0.0.1:7890 走代理绕行
+            handlers = [urllib.request.ProxyHandler(
+                {"https": conf["OPENAI_PROXY"]}) if conf.get("OPENAI_PROXY") else urllib.request.ProxyHandler({})]
+            opener = urllib.request.build_opener(*handlers)
+            with opener.open(req, timeout=120) as r:
+                txt = json.loads(r.read())["choices"][0]["message"]["content"]
+            m = re.search(r"\{[\s\S]*\}", txt)
+            self._json(json.loads(m.group()) if m else {"error": "judge 输出解析失败: " + txt[:80]})
+        except Exception as e:
+            self._json({"error": f"{type(e).__name__}: {e}"}, 502)
+
     def do_GET(self):
         path = self.path.split("?")[0]
         if path == "/api/status":
@@ -596,7 +632,7 @@ class Handler(BaseHTTPRequestHandler):
             self.serve_static(path)
 
     def do_POST(self):
-        if self.path != "/api/run":
+        if self.path not in ("/api/run", "/api/interview/review"):
             self._json({"error": "not found"}, 404)
             return
         length = int(self.headers.get("Content-Length", 0))
@@ -604,6 +640,9 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(self.rfile.read(length) or b"{}")
         except json.JSONDecodeError:
             self._json({"error": "bad json"}, 400)
+            return
+        if self.path == "/api/interview/review":
+            self._interview_review(body)
             return
         key = body.get("key")
         if key not in JOBS:
