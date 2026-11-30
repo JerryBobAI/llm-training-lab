@@ -113,6 +113,36 @@
           <li>实战背书：MPS 上 fp16 会发散 → 强制 bf16（与 minimind 修法逐字相同）；QLoRA = 4bit 量化底座 + bf16 LoRA 层 ≈ 全精度效果。</li>
         </ul>
       </div>
+      <div class="gl-diagram">
+        <svg viewBox="0 0 1000 216" role="img" aria-labelledby="prec-title prec-desc">
+          <title id="prec-title">四种数值精度的位宽分解</title>
+          <desc id="prec-desc">fp32 三十二位：一符号八指数二十三尾数。bf十六指数同宽范围大训练首选。fp十六指数窄易溢出。int4 只有四格体积最小。</desc>
+          <text x="40" y="26" fill="#334155" font-size="13" font-weight="700">一个数占多少格子：指数管「能表示多大」，尾数管「有多准」</text>
+          <g font-size="10.5">
+            <text x="40" y="66" fill="#0f172a" font-weight="700" font-family="'SF Mono',Menlo,monospace">fp32</text>
+            <rect x="110" y="52" width="14" height="22" fill="#475569"/><rect x="124" y="52" width="112" height="22" fill="#0369a1"/><rect x="236" y="52" width="322" height="22" fill="#cbd5e1"/>
+            <text x="180" y="67" fill="#fff" font-size="9" text-anchor="middle">指数 8 · 范围大</text>
+            <text x="397" y="67" fill="#334155" font-size="9" text-anchor="middle">尾数 23 · 很准</text>
+            <text x="580" y="67" fill="#64748b">4B 模型 ≈ 16GB · 优化器记账用</text>
+            <text x="40" y="106" fill="#0369a1" font-weight="700" font-family="'SF Mono',Menlo,monospace">bf16</text>
+            <rect x="110" y="92" width="14" height="22" fill="#475569"/><rect x="124" y="92" width="112" height="22" fill="#0369a1"/><rect x="236" y="92" width="98" height="22" fill="#cbd5e1"/>
+            <text x="180" y="107" fill="#fff" font-size="9" text-anchor="middle">指数 8 · 同 fp32</text>
+            <text x="285" y="107" fill="#334155" font-size="9" text-anchor="middle">尾数 7</text>
+            <text x="580" y="107" fill="#0369a1" font-weight="700">4B ≈ 8GB · 范围大不溢出 → 训练首选 ✓</text>
+            <text x="40" y="146" fill="#0f172a" font-weight="700" font-family="'SF Mono',Menlo,monospace">fp16</text>
+            <rect x="110" y="132" width="14" height="22" fill="#475569"/><rect x="124" y="132" width="70" height="22" fill="#dc2626" opacity="0.75"/><rect x="194" y="132" width="140" height="22" fill="#cbd5e1"/>
+            <text x="159" y="147" fill="#fff" font-size="9" text-anchor="middle">指数 5 · 窄</text>
+            <text x="264" y="147" fill="#334155" font-size="9" text-anchor="middle">尾数 10</text>
+            <text x="580" y="147" fill="#dc2626">4B ≈ 8GB · 范围窄易溢出（MPS 发散实锤）✗</text>
+            <text x="40" y="186" fill="#0f172a" font-weight="700" font-family="'SF Mono',Menlo,monospace">int4</text>
+            <rect x="110" y="172" width="56" height="22" fill="#0ea5e9"/>
+            <text x="138" y="187" fill="#fff" font-size="9" text-anchor="middle">4 格</text>
+            <text x="580" y="187" fill="#0f172a" font-weight="700">4B ≈ 2.26GB（本项目底座实测）</text>
+          </g>
+          <text x="40" y="210" fill="#94a3b8" font-size="10.5">QLoRA 配方 = int4 底座（省内存） + bf16 LoRA 层（保精度） ≈ 全精度效果</text>
+        </svg>
+        <p class="gl-cap"><b>一句话</b>：指数位管范围、尾数管精度——bf16 范围同 fp32 所以稳，int4 直接砍到 4 格所以小。<b>记忆钩子</b>：训练 bf16，存储 int4。</p>
+      </div>
       <div class="gl-conf">
         <h4>3. LoRA 的 rank vs alpha(scale) vs dropout</h4>
         <ul>
@@ -120,6 +150,37 @@
           <li><b>alpha</b>：B·A 输出的放大倍数（实际缩放 = alpha/r），管<b>幅度</b>——学多狠。本项目 rank8/scale20 = 实际缩放 2.5。</li>
           <li><b>dropout</b>：训练时随机丢一部分 LoRA 通路，防过拟合。</li>
         </ul>
+      </div>
+      <div class="gl-diagram">
+        <svg viewBox="0 0 1000 188" role="img" aria-labelledby="knob-title knob-desc">
+          <title id="knob-title">LoRA 三个超参数旋钮</title>
+          <desc id="knob-desc">rank 管便利贴多宽即容量，alpha 管写字力度即幅度，dropout 管随机蒙眼比例防过拟合。本项目 rank8 scale20 dropout 默认。</desc>
+          <text x="40" y="26" fill="#334155" font-size="13" font-weight="700">便利贴的三个旋钮</text>
+          <rect x="40" y="44" width="280" height="118" rx="5" fill="#fff" stroke="#cbd5e1"/>
+          <text x="180" y="68" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">rank · 容量旋钮</text>
+          <rect x="70" y="84" width="80" height="14" rx="3" fill="#94a3b8"/><text x="160" y="95" font-size="9.5" fill="#64748b">r=4 太窄</text>
+          <rect x="70" y="104" width="160" height="14" rx="3" fill="#0369a1"/><text x="240" y="115" font-size="9.5" fill="#0369a1" font-weight="700">r=8 本项目 ✓</text>
+          <rect x="70" y="124" width="220" height="14" rx="3" fill="#cbd5e1"/><text x="240" y="135" font-size="9.5" fill="#64748b">r=64 学不动还过拟合</text>
+          <text x="180" y="156" text-anchor="middle" font-size="10" fill="#64748b">便利贴多宽——能装多少新知识</text>
+          <rect x="360" y="44" width="280" height="118" rx="5" fill="#fff" stroke="#cbd5e1"/>
+          <text x="500" y="68" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">alpha · 幅度旋钮</text>
+          <g font-size="9.5" fill="#64748b">
+            <text x="500" y="102" text-anchor="middle" font-size="14" fill="#94a3b8">音量 🔉 → 🔊</text>
+          </g>
+          <rect x="420" y="118" width="160" height="14" rx="7" fill="#f1f5f9"/><circle cx="560" cy="125" r="8" fill="#0369a1"/>
+          <text x="500" y="150" text-anchor="middle" font-size="10" fill="#0369a1" font-weight="600">实际力度 = alpha/r = 20/8 = 2.5</text>
+          <text x="500" y="164" text-anchor="middle" font-size="10" fill="#64748b">新知识以多大音量混入原输出</text>
+          <rect x="680" y="44" width="280" height="118" rx="5" fill="#fff" stroke="#cbd5e1"/>
+          <text x="820" y="68" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">dropout · 防死记旋钮</text>
+          <g font-size="9.5" fill="#64748b">
+            <text x="820" y="102" text-anchor="middle" font-size="14" fill="#94a3b8">🙈 随机蒙眼 5%~10%</text>
+          </g>
+          <rect x="740" y="118" width="160" height="14" rx="7" fill="#f1f5f9"/><circle cx="780" cy="125" r="8" fill="#94a3b8"/>
+          <text x="820" y="150" text-anchor="middle" font-size="10" fill="#64748b">训练时随机掐断部分通路，</text>
+          <text x="820" y="164" text-anchor="middle" font-size="10" fill="#64748b">逼它别依赖单一捷径</text>
+          <text x="40" y="182" fill="#94a3b8" font-size="10.5">调参口诀：先加 rank 看容量够不够，再调 alpha 控制力度，过拟合了加 dropout</text>
+        </svg>
+        <p class="gl-cap"><b>一句话</b>：rank 是便利贴宽度（容量），alpha 是写字力度（音量），dropout 是随机蒙眼（防死记）。<b>记忆钩子</b>：宽度 / 音量 / 蒙眼。</p>
       </div>
       <div class="gl-conf">
         <h4>4. LoRA vs QLoRA vs DoRA vs 全参微调</h4>
@@ -129,6 +190,41 @@
           <li><b>QLoRA</b>：底座再量化到 4bit，LoRA 层保持高精度——显存 ~7GB vs bf16 ~19GB（本项目 4B 实测）。</li>
           <li><b>DoRA</b>：把权重分解成「幅度 × 方向」，方向用 LoRA 调，效果略好计算略贵。</li>
         </ul>
+      </div>
+      <div class="gl-diagram">
+        <svg viewBox="0 0 1000 208" role="img" aria-labelledby="fam-title fam-desc">
+          <title id="fam-title">LoRA 家族四种微调方式对比</title>
+          <desc id="fam-desc">全参微调整本重印最贵。LoRA 冻底座贴便利贴。QLoRA 教科书印粗糙加便利贴最省内存。DoRA 便利贴带方向修正略好略贵。四列各配内存条。</desc>
+          <text x="40" y="26" fill="#334155" font-size="13" font-weight="700">微调四兄弟：从重印全书到贴便利贴</text>
+          <g>
+            <rect x="40" y="44" width="216" height="132" rx="5" fill="#fff" stroke="#cbd5e1"/>
+            <text x="148" y="66" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">全参微调</text>
+            <text x="148" y="86" text-anchor="middle" font-size="10.5" fill="#64748b">整本重印 · 全部权重更新</text>
+            <rect x="60" y="100" width="176" height="12" rx="3" fill="#dc2626" opacity="0.7"/>
+            <text x="148" y="130" text-anchor="middle" font-size="10" fill="#dc2626" font-weight="600">最贵 · 权重+梯度+优化器全量</text>
+            <text x="148" y="148" text-anchor="middle" font-size="10" fill="#64748b">效果天花板 · 64GB 都吃紧</text>
+            <rect x="272" y="44" width="216" height="132" rx="5" fill="#fff" stroke="#0369a1"/>
+            <text x="380" y="66" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0369a1">LoRA ✓ 本项目</text>
+            <text x="380" y="86" text-anchor="middle" font-size="10.5" fill="#64748b">冻底座 · 只训便利贴</text>
+            <rect x="292" y="100" width="10" height="12" rx="2" fill="#0369a1"/>
+            <text x="380" y="130" text-anchor="middle" font-size="10" fill="#0369a1" font-weight="600">参数 &lt;5% · 4B rank8 仅数十 MB</text>
+            <text x="380" y="148" text-anchor="middle" font-size="10" fill="#64748b">省显存省存储 · 可多 adapter 热插拔</text>
+            <rect x="504" y="44" width="216" height="132" rx="5" fill="#f0f9ff" stroke="#0369a1"/>
+            <text x="612" y="66" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0369a1">QLoRA ✓ 4B 实测</text>
+            <text x="612" y="86" text-anchor="middle" font-size="10.5" fill="#64748b">教科书印粗糙 + 便利贴精笔</text>
+            <rect x="524" y="100" width="6" height="12" rx="2" fill="#0369a1"/>
+            <text x="612" y="130" text-anchor="middle" font-size="10" fill="#0369a1" font-weight="600">显存 ~7GB vs bf16 ~19GB</text>
+            <text x="612" y="148" text-anchor="middle" font-size="10" fill="#64748b">int4 底座 + bf16 LoRA ≈ 全精度</text>
+            <rect x="736" y="44" width="224" height="132" rx="5" fill="#fff" stroke="#cbd5e1"/>
+            <text x="848" y="66" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">DoRA</text>
+            <text x="848" y="86" text-anchor="middle" font-size="10.5" fill="#64748b">便利贴带方向修正</text>
+            <rect x="756" y="100" width="14" height="12" rx="2" fill="#94a3b8"/>
+            <text x="848" y="130" text-anchor="middle" font-size="10" fill="#334155" font-weight="600">幅度×方向分解 · 方向 LoRA 调</text>
+            <text x="848" y="148" text-anchor="middle" font-size="10" fill="#64748b">效果略好 · 计算略贵</text>
+          </g>
+          <text x="40" y="198" fill="#94a3b8" font-size="10.5">红=内存大头 → 深蓝=LoRA 小尾巴。本项目主用 LoRA/QLoRA：省下的内存换更大的批次和上下文</text>
+        </svg>
+        <p class="gl-cap"><b>一句话</b>：全参重印全书，LoRA 贴便利贴，QLoRA 用粗印书+精笔便利贴，DoRA 便利贴还校方向。<b>记忆钩子</b>：重印 / 贴条 / 粗印+精笔 / 校方向。</p>
       </div>
       <div class="gl-diagram">
         <svg viewBox="0 0 1000 224" role="img" aria-labelledby="lora-arc-title lora-arc-desc">
@@ -223,11 +319,61 @@
           <li>对策方向：过拟合 → 加数据多样性/早停；遗忘 → 小 lr/掺旧数据/SFT 辅助锚（DPO 防漂移项 0.1·NLL 就是这个思路）。</li>
         </ul>
       </div>
+      <div class="gl-diagram">
+        <svg viewBox="0 0 1000 218" role="img" aria-labelledby="forget-title forget-desc">
+          <title id="forget-title">过拟合与灾难性遗忘双面板对比</title>
+          <desc id="forget-desc">过拟合是背题：练过的题满分新题不及格。灾难性遗忘是学新忘旧：学客服话术前数学九十分学完只剩二十分。右下角各自对策。</desc>
+          <text x="40" y="26" fill="#334155" font-size="13" font-weight="700">两种「学坏了」：背题 vs 学新忘旧</text>
+          <rect x="40" y="44" width="440" height="140" rx="5" fill="#fff" stroke="#cbd5e1"/>
+          <text x="260" y="68" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">过拟合 · 学得太「贴」</text>
+          <text x="76" y="94" font-size="10" fill="#64748b">练过的题</text>
+          <rect x="140" y="82" width="290" height="14" rx="3" fill="#0369a1"/><text x="440" y="93" font-size="10" fill="#0369a1" font-weight="700" text-anchor="end">100</text>
+          <text x="76" y="118" font-size="10" fill="#64748b">没练过的新题</text>
+          <rect x="140" y="106" width="87" height="14" rx="3" fill="#dc2626" opacity="0.7"/><text x="440" y="117" font-size="10" fill="#dc2626" font-weight="700" text-anchor="end">30</text>
+          <text x="260" y="146" text-anchor="middle" font-size="10" fill="#64748b">学生把题库背下来了——考试换题就露馅</text>
+          <text x="260" y="170" text-anchor="middle" font-size="10" fill="#0369a1" font-weight="600">对策：加数据多样性 / 早停</text>
+          <rect x="520" y="44" width="440" height="140" rx="5" fill="#fff" stroke="#cbd5e1"/>
+          <text x="740" y="68" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">灾难性遗忘 · 学得太「狠」</text>
+          <text x="556" y="94" font-size="10" fill="#64748b">学话术前 · 数学</text>
+          <rect x="660" y="82" width="261" height="14" rx="3" fill="#0369a1"/><text x="930" y="93" font-size="10" fill="#0369a1" font-weight="700" text-anchor="end">90</text>
+          <text x="556" y="118" font-size="10" fill="#64748b">学完话术 · 数学</text>
+          <rect x="660" y="106" width="58" height="14" rx="3" fill="#dc2626" opacity="0.7"/><text x="930" y="117" font-size="10" fill="#dc2626" font-weight="700" text-anchor="end">20</text>
+          <text x="740" y="146" text-anchor="middle" font-size="10" fill="#64748b">硬学新本领，把旧本领从脑子里挤出去了</text>
+          <text x="740" y="170" text-anchor="middle" font-size="10" fill="#0369a1" font-weight="600">对策：小 lr / 掺旧数据 / SFT 辅助锚</text>
+          <text x="40" y="206" fill="#94a3b8" font-size="10.5">本项目标本：30M DPO lr 1e-6 时把复读能力遗忘掉；防漂移项 0.1·NLL(chosen) 就是「掺旧数据」思路的落地</text>
+        </svg>
+        <p class="gl-cap"><b>一句话</b>：过拟合=背题（旧题满分新题崩），遗忘=学新挤旧（新会旧忘）。<b>记忆钩子</b>：背题的学生 / 喜新厌旧。</p>
+      </div>
       <div class="gl-conf">
         <h4>8. 梯度裁剪 vs 权重衰减 vs Dropout</h4>
         <ul>
           <li>三种防跑飞手段，起作用的阶段不同：<b>梯度裁剪</b>在 backward 后把过大的梯度按比例压（<code>clip_grad_norm_</code>，防梯度爆炸）；<b>权重衰减</b>在 optimizer 里每次更新往 0 轻推（防权重过大）；<b>Dropout</b> 在 forward 随机丢神经元（防共适应）。</li>
         </ul>
+      </div>
+      <div class="gl-diagram">
+        <svg viewBox="0 0 1000 150" role="img" aria-labelledby="guard-title guard-desc">
+          <title id="guard-title">三个防跑飞手段在训练一步中的位置</title>
+          <desc id="guard-desc">训练一步的时间轴：forward 时 Dropout 随机丢神经元防共适应，backward 算梯度，裁剪把过大的梯度按比例压，optimizer 更新时权重衰减往零轻推。</desc>
+          <text x="40" y="26" fill="#334155" font-size="13" font-weight="700">训练一步的时间轴，三个守门员各站一段</text>
+          <line x1="40" y1="96" x2="920" y2="96" stroke="#94a3b8" stroke-width="1" marker-end="url(#m-esb)"/>
+          <rect x="60" y="44" width="190" height="40" rx="5" fill="#e0f2fe" stroke="#0369a1"/>
+          <text x="155" y="61" text-anchor="middle" font-size="11" font-weight="700" fill="#0369a1">Dropout · forward 时</text>
+          <text x="155" y="76" text-anchor="middle" font-size="9.5" fill="#0369a1">随机丢神经元 · 防共适应</text>
+          <rect x="290" y="44" width="170" height="40" rx="5" fill="#f1f5f9" stroke="#94a3b8"/>
+          <text x="375" y="61" text-anchor="middle" font-size="11" font-weight="600" fill="#334155">backward</text>
+          <text x="375" y="76" text-anchor="middle" font-size="9.5" fill="#64748b">算出梯度</text>
+          <rect x="500" y="44" width="200" height="40" rx="5" fill="#e0f2fe" stroke="#0369a1"/>
+          <text x="600" y="61" text-anchor="middle" font-size="11" font-weight="700" fill="#0369a1">梯度裁剪 · 裁剪</text>
+          <text x="600" y="76" text-anchor="middle" font-size="9.5" fill="#0369a1">过大按比例压 · 防爆炸</text>
+          <rect x="740" y="44" width="220" height="40" rx="5" fill="#e0f2fe" stroke="#0369a1"/>
+          <text x="850" y="61" text-anchor="middle" font-size="11" font-weight="700" fill="#0369a1">权重衰减 · 更新时</text>
+          <text x="850" y="76" text-anchor="middle" font-size="9.5" fill="#0369a1">每次往 0 轻推 · 防权重过大</text>
+          <text x="155" y="122" text-anchor="middle" font-size="9.5" fill="#94a3b8">做题时蒙眼</text>
+          <text x="600" y="122" text-anchor="middle" font-size="9.5" fill="#94a3b8">交卷前压住抖动</text>
+          <text x="850" y="122" text-anchor="middle" font-size="9.5" fill="#94a3b8">记账时往回拨一点</text>
+          <text x="40" y="144" fill="#94a3b8" font-size="10.5">三个都是「防跑飞」，但一个管前向、一个管梯度、一个管更新——面试被问「正则化有哪些」时按阶段讲最清楚</text>
+        </svg>
+        <p class="gl-cap"><b>一句话</b>：Dropout 做题蒙眼，裁剪给梯度限速，权重衰减往回拨。<b>记忆钩子</b>：蒙眼 / 限速 / 回拨。</p>
       </div>
       <div class="gl-conf">
         <h4>9. Loss vs Perplexity（困惑度）</h4>
@@ -236,6 +382,38 @@
           <li>loss 2.3 ≈ PPL 10（平均在 10 个词里挑一个）；loss 降到 1 以下意味着 PPL &lt; 3，接缝非常紧。</li>
         </ul>
       </div>
+      <div class="gl-diagram">
+        <svg viewBox="0 0 1000 172" role="img" aria-labelledby="ppl-title ppl-desc">
+          <title id="ppl-title">Loss 与困惑度 PPL 的换算</title>
+          <desc id="ppl-desc">PPL 等于 e 的 loss 次方，含义是模型对下一个词平均在多少个候选里犹豫。loss 2.3 约等于 PPL 10，即从十个词里挑一个。刻度：PPL 100 懵、10 一般、3 很紧、1 确定。</desc>
+          <text x="40" y="26" fill="#334155" font-size="13" font-weight="700">同一个意思两把尺：loss 看着抽象，PPL 直觉化</text>
+          <rect x="40" y="46" width="150" height="42" rx="5" fill="#f1f5f9" stroke="#94a3b8"/>
+          <text x="115" y="64" text-anchor="middle" font-size="11" font-weight="700" fill="#0f172a">loss 2.309</text>
+          <text x="115" y="80" text-anchor="middle" font-size="9.5" fill="#64748b">本项目 val 实测</text>
+          <line x1="196" y1="67" x2="286" y2="67" stroke="#64748b" stroke-width="1" marker-end="url(#m-esb)"/>
+          <text x="240" y="58" text-anchor="middle" font-size="10" fill="#64748b">PPL = e^loss</text>
+          <rect x="292" y="46" width="190" height="42" rx="5" fill="#e0f2fe" stroke="#0369a1"/>
+          <text x="387" y="64" text-anchor="middle" font-size="11" font-weight="700" fill="#0369a1">PPL ≈ 10.06</text>
+          <text x="387" y="80" text-anchor="middle" font-size="9.5" fill="#0369a1">平均在 10 个候选里挑</text>
+          <g font-size="10">
+            <text x="520" y="72" fill="#64748b">像：</text>
+            <rect x="548" y="52" width="30" height="30" rx="4" fill="#f1f5f9" stroke="#94a3b8"/><text x="563" y="71" text-anchor="middle" fill="#334155">北</text>
+            <rect x="584" y="52" width="30" height="30" rx="4" fill="#f1f5f9" stroke="#94a3b8"/><text x="599" y="71" text-anchor="middle" fill="#334155">京</text>
+            <rect x="620" y="52" width="30" height="30" rx="4" fill="#f1f5f9" stroke="#94a3b8"/><text x="635" y="71" text-anchor="middle" fill="#334155">烤</text>
+            <rect x="656" y="52" width="30" height="30" rx="4" fill="#f1f5f9" stroke="#94a3b8"/><text x="671" y="71" text-anchor="middle" fill="#334155">鸭</text>
+            <rect x="692" y="52" width="30" height="30" rx="4" fill="#f1f5f9" stroke="#94a3b8"/><text x="707" y="71" text-anchor="middle" fill="#334155">沪</text>
+            <text x="732" y="71" fill="#94a3b8">…共 10 个</text>
+          </g>
+          <line x1="40" y1="106" x2="960" y2="106" stroke="#e2e8f0"/>
+          <g font-size="10.5" fill="#64748b" text-anchor="middle">
+            <text x="100" y="128" fill="#dc2626" font-weight="600">PPL 100 · 懵</text><text x="100" y="144" font-size="9.5">loss 4.6 开局瞎猜</text>
+            <text x="360" y="128" fill="#334155" font-weight="600">PPL 10 · 一般</text><text x="360" y="144" font-size="9.5">loss 2.3 本项目 val</text>
+            <text x="620" y="128" fill="#0369a1" font-weight="600">PPL 3 · 很紧</text><text x="620" y="144" font-size="9.5">loss 1.1 接缝紧</text>
+            <text x="880" y="128" fill="#0369a1" font-weight="700">PPL 1 · 确定</text><text x="880" y="144" font-size="9.5">loss 0 完美复述</text>
+          </g>
+        </svg>
+        <p class="gl-cap"><b>一句话</b>：loss 2.3 = PPL 10 = 每个字在 10 个候选里挑。<b>记忆钩子</b>：PPL 就是「犹豫几个词」。</p>
+      </div>
       <div class="gl-conf">
         <h4>10. fuse 烘进底座 vs 挂载 adapter</h4>
         <ul>
@@ -243,6 +421,28 @@
           <li><b>fuse</b>：把 B·A 数学烘进 W 变单文件——无需 adapter、推理零开销，但不可逆。数学上与挂载严格等价（本项目实测 Δlogits 0.003）。</li>
           <li>本项目用法：fuse 出 <code>qwen4b-cs-flat</code> 当 DPO 的参考模型；技能类 adapter 保持挂载（多 LoRA 编排）。</li>
         </ul>
+      </div>
+      <div class="gl-diagram">
+        <svg viewBox="0 0 1000 210" role="img" aria-labelledby="fuse-title fuse-desc">
+          <title id="fuse-title">fuse 烘进底座 vs 挂载 adapter</title>
+          <desc id="fuse-desc">挂载是底座和 adapter 两个文件运行时动态拼接，约两秒可逆可热插拔。fuse 是把两者烘成一个文件推理零开销但不可逆。数学上严格等价。</desc>
+          <text x="40" y="26" fill="#334155" font-size="13" font-weight="700">同一份数学，两种文件形态</text>
+          <rect x="40" y="44" width="440" height="130" rx="5" fill="#fff" stroke="#0369a1"/>
+          <text x="260" y="68" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0369a1">挂载 · 两块拼着用</text>
+          <rect x="70" y="84" width="180" height="40" rx="5" fill="#f1f5f9" stroke="#94a3b8"/>
+          <text x="160" y="108" text-anchor="middle" font-size="10.5" fill="#334155">底座 W（不动）</text>
+          <text x="262" y="108" text-anchor="middle" font-size="14" fill="#0369a1">+</text>
+          <rect x="274" y="84" width="170" height="40" rx="5" fill="#e0f2fe" stroke="#0369a1"/>
+          <text x="359" y="108" text-anchor="middle" font-size="10.5" fill="#0369a1">adapter B·A（贴上）</text>
+          <text x="260" y="148" text-anchor="middle" font-size="10" fill="#64748b">运行时 load ~2s · 可逆 · 可热插拔换技能</text>
+          <rect x="520" y="44" width="440" height="130" rx="5" fill="#f8fafc" stroke="#cbd5e1"/>
+          <text x="740" y="68" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">fuse · 烘成一块</text>
+          <rect x="610" y="84" width="260" height="40" rx="5" fill="#e2e8f0" stroke="#64748b"/>
+          <text x="740" y="108" text-anchor="middle" font-size="10.5" fill="#334155">W′ = W + B·A（单文件）</text>
+          <text x="740" y="148" text-anchor="middle" font-size="10" fill="#64748b">推理零开销 · 不可逆 · 没有「取下」这一步</text>
+          <text x="40" y="196" fill="#94a3b8" font-size="10.5">数学严格等价（实测 Δlogits 0.003）。本项目分工：fuse 出 qwen4b-cs-flat 当 DPO 参考模型；技能 adapter 挂载（编排器按需换装）</text>
+        </svg>
+        <p class="gl-cap"><b>一句话</b>：挂载是外接键盘（随时换），fuse 是焊死在主板上（快但不可逆）。<b>记忆钩子</b>：拼着用 / 焊死。</p>
       </div>
     </div>
     <div class="gl-pane">
@@ -360,12 +560,67 @@
           <li>PPO 俩都要，GRPO 只要 RM（或验证器），DPO 俩都不要。</li>
         </ul>
       </div>
+      <div class="gl-diagram">
+        <svg viewBox="0 0 1000 190" role="img" aria-labelledby="rmc-title rmc-desc">
+          <title id="rmc-title">奖励模型 RM 与价值网络 Critic 分工</title>
+          <desc id="rmc-desc">RM 是裁判，看整条回答给一个总分。Critic 是助教，逐词预估照目前进度最终能得几分。PPO 两个都要，GRPO 只要 RM，DPO 都不要。</desc>
+          <text x="40" y="26" fill="#334155" font-size="13" font-weight="700">裁判打总分，助教盯进度</text>
+          <rect x="40" y="44" width="440" height="112" rx="5" fill="#fff" stroke="#cbd5e1"/>
+          <text x="260" y="68" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">RM · 裁判</text>
+          <rect x="80" y="80" width="200" height="30" rx="4" fill="#f1f5f9"/><text x="180" y="99" text-anchor="middle" font-size="10" fill="#334155">整条回答读完</text>
+          <line x1="288" y1="95" x2="330" y2="95" stroke="#64748b" stroke-width="1" marker-end="url(#m-rd)"/>
+          <rect x="336" y="80" width="104" height="30" rx="4" fill="#e0f2fe" stroke="#0369a1"/><text x="388" y="99" text-anchor="middle" font-size="11" font-weight="700" fill="#0369a1">7.3 分</text>
+          <text x="260" y="138" text-anchor="middle" font-size="10" fill="#64748b">答完才打分 · 一个总分</text>
+          <rect x="520" y="44" width="440" height="112" rx="5" fill="#fff" stroke="#cbd5e1"/>
+          <text x="740" y="68" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">Critic · 助教</text>
+          <g font-size="10" fill="#334155" text-anchor="middle">
+            <rect x="560" y="80" width="90" height="30" rx="4" fill="#f1f5f9"/><text x="605" y="99">今天天</text>
+            <rect x="654" y="80" width="90" height="30" rx="4" fill="#f1f5f9"/><text x="699" y="99">气真好</text>
+            <rect x="748" y="80" width="90" height="30" rx="4" fill="#f1f5f9"/><text x="793" y="99">，我</text>
+            <rect x="842" y="80" width="80" height="30" rx="4" fill="#f1f5f9"/><text x="882" y="99">觉得…</text>
+          </g>
+          <g font-size="9" fill="#0369a1" text-anchor="middle" font-family="'SF Mono',Menlo,monospace">
+            <text x="605" y="126">估 6.8</text><text x="699" y="126">估 7.1</text><text x="793" y="126">估 7.2</text><text x="882" y="126">估 7.3</text>
+          </g>
+          <text x="740" y="148" text-anchor="middle" font-size="10" fill="#64748b">写到哪估到哪 · 逐 token 预估最终分</text>
+          <text x="40" y="178" fill="#94a3b8" font-size="10.5">谁用谁不用：PPO 俩都要 · GRPO 只要 RM（或验证器）· DPO 俩都不要</text>
+        </svg>
+        <p class="gl-cap"><b>一句话</b>：RM 答完打总分（裁判），Critic 写到哪估到哪（助教）。<b>记忆钩子</b>：裁判 / 助教。</p>
+      </div>
       <div class="gl-conf">
         <h4>3. 在线 vs 离线</h4>
         <ul>
           <li>在线：模型现场生成再打分（PPO/GRPO）。离线：用现成数据学（DPO/KTO）。</li>
           <li>一句话：在线要采样、贵、能探索；离线省事、稳、吃现成饭。</li>
         </ul>
+      </div>
+      <div class="gl-diagram">
+        <svg viewBox="0 0 1000 168" role="img" aria-labelledby="onoff-title onoff-desc">
+          <title id="onoff-title">在线学习与离线学习对比</title>
+          <desc id="onoff-desc">在线是模型现场生成答案再打分再更新，像现场考试当场复盘，贵但能探索新答法。离线是拿现成的好坏配对数据学，像刷题库，省事稳定。</desc>
+          <text x="40" y="26" fill="#334155" font-size="13" font-weight="700">现场考试 vs 刷现成题库</text>
+          <rect x="40" y="44" width="440" height="92" rx="5" fill="#fff" stroke="#0369a1"/>
+          <text x="260" y="68" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0369a1">在线 · PPO/GRPO</text>
+          <g font-size="10.5" fill="#334155" text-anchor="middle">
+            <rect x="70" y="80" width="88" height="30" rx="4" fill="#f1f5f9"/><text x="114" y="99">现场生成</text>
+            <rect x="186" y="80" width="88" height="30" rx="4" fill="#f1f5f9"/><text x="230" y="99">打分</text>
+            <rect x="302" y="80" width="88" height="30" rx="4" fill="#e0f2fe"/><text x="346" y="99" fill="#0369a1">更新</text>
+          </g>
+          <line x1="158" y1="95" x2="182" y2="95" stroke="#64748b" stroke-width="1" marker-end="url(#m-rd)"/>
+          <line x1="274" y1="95" x2="298" y2="95" stroke="#64748b" stroke-width="1" marker-end="url(#m-rd)"/>
+          <path d="M 346 110 C 346 128, 114 128, 114 112" fill="none" stroke="#0369a1" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#m-rd-a)"/>
+          <text x="260" y="132" text-anchor="middle" font-size="10" fill="#0369a1">循环采样 · 贵但能探索新答法</text>
+          <rect x="520" y="44" width="440" height="92" rx="5" fill="#f8fafc" stroke="#cbd5e1"/>
+          <text x="740" y="68" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">离线 · DPO/KTO</text>
+          <g font-size="10.5" text-anchor="middle">
+            <rect x="560" y="80" width="170" height="30" rx="4" fill="#fff" stroke="#cbd5e1"/><text x="645" y="99" fill="#334155">现成 (好,坏) 配对</text>
+            <rect x="750" y="80" width="88" height="30" rx="4" fill="#e2e8f0"/><text x="794" y="99" fill="#334155">直接学</text>
+          </g>
+          <line x1="730" y1="95" x2="746" y2="95" stroke="#64748b" stroke-width="1" marker-end="url(#m-rd)"/>
+          <text x="740" y="132" text-anchor="middle" font-size="10" fill="#64748b">不吃算力吃数据 · 稳、省事</text>
+          <text x="40" y="158" fill="#94a3b8" font-size="10.5">代价互换：在线能试出新答案（探索），离线只能学旧答案的对比（利用）</text>
+        </svg>
+        <p class="gl-cap"><b>一句话</b>：在线现场考现场学（贵、能探索），离线刷现成题库（稳、省事）。<b>记忆钩子</b>：现场考 / 刷题库。</p>
       </div>
       <div class="gl-conf">
         <h4>4. 偏好（preference）vs 奖励（reward）vs 验证（verifiable）</h4>
@@ -374,6 +629,30 @@
           <li>三者都能喂 xPO，但可信度：<b>可验证 &gt; 奖励 &gt; 偏好</b>（人标的）。</li>
         </ul>
       </div>
+      <div class="gl-diagram">
+        <svg viewBox="0 0 1000 176" role="img" aria-labelledby="pref-title pref-desc">
+          <title id="pref-title">偏好奖励可验证三级可信度阶梯</title>
+          <desc id="pref-desc">偏好只有方向说 A 比 B 好是人标的最弱。奖励有大小比如 7.3 分。可验证对错由程序判最干净。可信度逐级上升。</desc>
+          <text x="40" y="26" fill="#334155" font-size="13" font-weight="700">反馈信号的三档精度，可信度逐级上升</text>
+          <rect x="40" y="44" width="280" height="106" rx="5" fill="#fff" stroke="#cbd5e1"/>
+          <text x="180" y="68" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">偏好 · 只有方向</text>
+          <text x="180" y="94" text-anchor="middle" font-size="13" fill="#94a3b8">A &gt; B</text>
+          <text x="180" y="116" text-anchor="middle" font-size="10" fill="#64748b">人标的 · 贵且主观</text>
+          <text x="180" y="138" text-anchor="middle" font-size="10.5" fill="#dc2626" font-weight="600">可信度 ★☆☆</text>
+          <rect x="360" y="44" width="280" height="106" rx="5" fill="#fff" stroke="#94a3b8"/>
+          <text x="500" y="68" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">奖励 · 有大小</text>
+          <text x="500" y="94" text-anchor="middle" font-size="13" fill="#475569" font-family="'SF Mono',Menlo,monospace">7.3 分</text>
+          <text x="500" y="116" text-anchor="middle" font-size="10" fill="#64748b">RM 给的分 · 可比较</text>
+          <text x="500" y="138" text-anchor="middle" font-size="10.5" fill="#334155" font-weight="600">可信度 ★★☆</text>
+          <rect x="680" y="44" width="280" height="106" rx="5" fill="#f0f9ff" stroke="#0369a1"/>
+          <text x="820" y="68" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0369a1">可验证 · 有对错</text>
+          <text x="820" y="94" text-anchor="middle" font-size="13" fill="#0369a1" font-weight="700">单测 ✓ / ✗</text>
+          <text x="820" y="116" text-anchor="middle" font-size="10" fill="#0369a1">程序判 · 零主观</text>
+          <text x="820" y="138" text-anchor="middle" font-size="10.5" fill="#0369a1" font-weight="700">可信度 ★★★</text>
+          <text x="40" y="168" fill="#94a3b8" font-size="10.5">面试口径：能用代码判对错就别用模型打分，能用模型打分就别靠人标——往可信度高的档位迁移</text>
+        </svg>
+        <p class="gl-cap"><b>一句话</b>：偏好只说谁好，奖励说好几分，验证直接判对错。<b>记忆钩子</b>：方向 → 分数 → 对错。</p>
+      </div>
       <div class="gl-conf">
         <h4>5. Rejection Sampling vs GRPO</h4>
         <ul>
@@ -381,12 +660,78 @@
           <li>RS 简单稳但学不到「别这么答」；GRPO 信号更全但要工程。</li>
         </ul>
       </div>
+      <div class="gl-diagram">
+        <svg viewBox="0 0 1000 264" role="img" aria-labelledby="rsgrpo-title rsgrpo-desc">
+          <title id="rsgrpo-title">Rejection Sampling 与 GRPO 对同一组采样的处理</title>
+          <desc id="rsgrpo-desc">同一组四个候选两个好两个坏。RS 只留好的做 SFT 坏的扔掉学不到别这么答。GRPO 好的加分坏的减分正负信号都用。</desc>
+          <text x="40" y="26" fill="#334155" font-size="13" font-weight="700">同一组采样（2 好 2 坏），两种处理</text>
+          <g font-size="10.5">
+            <rect x="40" y="82" width="150" height="34" rx="4" fill="#f0fdf4" stroke="#059669"/><text x="115" y="103" text-anchor="middle" fill="#059669" font-weight="600">候选1 ✓ 好</text>
+            <rect x="40" y="122" width="150" height="34" rx="4" fill="#fef2f2" stroke="#dc2626"/><text x="115" y="143" text-anchor="middle" fill="#dc2626" font-weight="600">候选2 ✗ 坏</text>
+            <rect x="40" y="162" width="150" height="34" rx="4" fill="#f0fdf4" stroke="#059669"/><text x="115" y="183" text-anchor="middle" fill="#059669" font-weight="600">候选3 ✓ 好</text>
+            <text x="115" y="74" text-anchor="middle" fill="#64748b" font-size="10">模型采样 4 个</text>
+            <rect x="40" y="202" width="150" height="34" rx="4" fill="#fef2f2" stroke="#dc2626"/><text x="115" y="223" text-anchor="middle" fill="#dc2626" font-weight="600">候选4 ✗ 坏</text>
+          </g>
+          <rect x="230" y="44" width="350" height="196" rx="5" fill="#fff" stroke="#cbd5e1"/>
+          <text x="405" y="68" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">RS 路线</text>
+          <line x1="192" y1="99" x2="226" y2="86" stroke="#059669" stroke-width="1" marker-end="url(#m-rd)"/>
+          <line x1="192" y1="179" x2="226" y2="92" stroke="#059669" stroke-width="1" marker-end="url(#m-rd)"/>
+          <line x1="192" y1="139" x2="226" y2="152" stroke="#dc2626" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#m-rd)"/>
+          <line x1="192" y1="219" x2="226" y2="158" stroke="#dc2626" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#m-rd)"/>
+          <rect x="270" y="82" width="270" height="30" rx="4" fill="#f0fdf4" stroke="#059669"/><text x="405" y="101" text-anchor="middle" font-size="10" fill="#059669" font-weight="600">好的留下 → 做 SFT 模仿</text>
+          <rect x="270" y="150" width="270" height="30" rx="4" fill="#fef2f2" stroke="#dc2626" stroke-dasharray="4,3"/><text x="405" y="169" text-anchor="middle" font-size="10" fill="#dc2626">坏的直接扔 🗑（没学到「别这样」）</text>
+          <text x="405" y="216" text-anchor="middle" font-size="10" fill="#64748b">简单稳 · 但只学了「该怎样」</text>
+          <rect x="620" y="44" width="340" height="196" rx="5" fill="#f0f9ff" stroke="#0369a1"/>
+          <text x="790" y="68" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0369a1">GRPO 路线</text>
+          <line x1="192" y1="99" x2="616" y2="96" stroke="#059669" stroke-width="1" marker-end="url(#m-rd)"/>
+          <line x1="192" y1="139" x2="616" y2="136" stroke="#dc2626" stroke-width="1" marker-end="url(#m-rd)"/>
+          <line x1="192" y1="179" x2="616" y2="176" stroke="#059669" stroke-width="1" marker-end="url(#m-rd)"/>
+          <line x1="192" y1="219" x2="616" y2="216" stroke="#dc2626" stroke-width="1" marker-end="url(#m-rd)"/>
+          <g font-size="10" text-anchor="middle">
+            <rect x="656" y="82" width="130" height="28" rx="4" fill="#f0fdf4" stroke="#059669"/><text x="721" y="100" fill="#059669" font-weight="700">加分 ↑ +0.3</text>
+            <rect x="656" y="122" width="130" height="28" rx="4" fill="#fef2f2" stroke="#dc2626"/><text x="721" y="140" fill="#dc2626" font-weight="700">减分 ↓ −0.3</text>
+            <rect x="656" y="162" width="130" height="28" rx="4" fill="#f0fdf4" stroke="#059669"/><text x="721" y="180" fill="#059669" font-weight="700">加分 ↑ +0.3</text>
+            <rect x="656" y="202" width="130" height="28" rx="4" fill="#fef2f2" stroke="#dc2626"/><text x="721" y="220" fill="#dc2626" font-weight="700">减分 ↓ −0.3</text>
+          </g>
+          <text x="790" y="248" text-anchor="middle" font-size="10" fill="#0369a1" font-weight="600">正负信号都用 · 还知道「别这样」</text>
+        </svg>
+        <p class="gl-cap"><b>一句话</b>：RS 把坏的扔了（只学该怎样），GRPO 给坏的减分（连别怎样一起学）。<b>记忆钩子</b>：扔掉 vs 记账。</p>
+      </div>
       <div class="gl-conf">
         <h4>6. RLAIF vs RLHF</h4>
         <ul>
           <li>只差「裁判是谁」：RLHF 人当裁判，RLAIF 强 LLM 当裁判。底层优化器可以一样。</li>
           <li>风险：AI 裁判会自我偏好、风格坍缩，事实/代码别让它单独扛。</li>
         </ul>
+      </div>
+      <div class="gl-diagram">
+        <svg viewBox="0 0 1000 172" role="img" aria-labelledby="aif-title aif-desc">
+          <title id="aif-title">RLHF 与 RLAIF 只差裁判是谁</title>
+          <desc id="aif-desc">同样的两个候选回答，RLHF 由人来当裁判，RLAIF 由强 LLM 当裁判，底层优化器一样。AI 裁判有自我偏好和风格坍缩风险。</desc>
+          <text x="40" y="26" fill="#334155" font-size="13" font-weight="700">管线一模一样，只换裁判席</text>
+          <g font-size="10.5" text-anchor="middle">
+            <rect x="40" y="52" width="200" height="44" rx="5" fill="#f1f5f9" stroke="#94a3b8"/><text x="140" y="71" fill="#334155" font-weight="600">回答 A</text><text x="140" y="87" font-size="9.5" fill="#64748b">同一个问题</text>
+            <rect x="40" y="104" width="200" height="44" rx="5" fill="#f1f5f9" stroke="#94a3b8"/><text x="140" y="123" fill="#334155" font-weight="600">回答 B</text><text x="140" y="139" font-size="9.5" fill="#64748b">两个候选</text>
+          </g>
+          <line x1="244" y1="74" x2="292" y2="74" stroke="#64748b" stroke-width="1" marker-end="url(#m-rd)"/>
+          <line x1="244" y1="126" x2="292" y2="126" stroke="#64748b" stroke-width="1" marker-end="url(#m-rd)"/>
+          <rect x="296" y="52" width="220" height="96" rx="5" fill="#fff" stroke="#0369a1"/>
+          <text x="406" y="76" text-anchor="middle" font-size="11" font-weight="700" fill="#0369a1">裁判席（唯一区别）</text>
+          <g font-size="10.5" text-anchor="middle">
+            <rect x="316" y="88" width="180" height="24" rx="4" fill="#e0f2fe"/><text x="406" y="104" fill="#0369a1">RLHF：👤 人来判</text>
+            <rect x="316" y="116" width="180" height="24" rx="4" fill="#f0f9ff"/><text x="406" y="132" fill="#0369a1">RLAIF：🤖 强 LLM 来判</text>
+          </g>
+          <line x1="516" y1="100" x2="560" y2="100" stroke="#64748b" stroke-width="1" marker-end="url(#m-rd)"/>
+          <rect x="564" y="66" width="160" height="68" rx="5" fill="#f1f5f9" stroke="#94a3b8"/>
+          <text x="644" y="96" text-anchor="middle" font-size="11" fill="#334155" font-weight="600">偏好信号</text>
+          <text x="644" y="114" text-anchor="middle" font-size="9.5" fill="#64748b">后面优化器一样</text>
+          <line x1="724" y1="100" x2="764" y2="100" stroke="#64748b" stroke-width="1" marker-end="url(#m-rd)"/>
+          <rect x="768" y="66" width="192" height="68" rx="5" fill="#e2e8f0"/>
+          <text x="864" y="96" text-anchor="middle" font-size="11" fill="#334155" font-weight="600">PPO / DPO 更新</text>
+          <text x="864" y="114" text-anchor="middle" font-size="9.5" fill="#64748b">底层完全相同</text>
+          <text x="40" y="164" fill="#dc2626" font-size="10.5">⚠ AI 裁判两大风险：自我偏好（偏爱自己生成的风格）、风格坍缩（多样性下降）——事实/代码类别让它单独扛</text>
+        </svg>
+        <p class="gl-cap"><b>一句话</b>：RLHF 人判，RLAIF 模型判，管线相同。<b>记忆钩子</b>：换裁判不换规则。</p>
       </div>
       <div class="gl-conf">
         <h4>7. DPO vs PPO（最经典混淆）</h4>
@@ -424,11 +769,55 @@
           <li>顺序：CPT → SFT → xPO。</li>
         </ul>
       </div>
+      <div class="gl-diagram">
+        <svg viewBox="0 0 1000 158" role="img" aria-labelledby="cpt-title cpt-desc">
+          <title id="cpt-title">继续预训练与 SFT 分工</title>
+          <desc id="cpt-desc">CPT 拿海量无标注文本接着读书学知识。SFT 拿问答对学答题格式。顺序是 CPT 到 SFT 到 xPO。</desc>
+          <text x="40" y="26" fill="#334155" font-size="13" font-weight="700">先读书，再学答题</text>
+          <rect x="40" y="44" width="440" height="80" rx="5" fill="#fff" stroke="#cbd5e1"/>
+          <text x="260" y="68" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">CPT · 继续读书</text>
+          <text x="260" y="88" text-anchor="middle" font-size="10" fill="#64748b">海量无标注文本 · 学知识与语言能力</text>
+          <text x="260" y="108" text-anchor="middle" font-size="10.5" fill="#334155">类比：<tspan font-weight="600">海量阅读</tspan>攒词汇量</text>
+          <rect x="520" y="44" width="440" height="80" rx="5" fill="#f0f9ff" stroke="#0369a1"/>
+          <text x="740" y="68" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0369a1">SFT · 学答题格式</text>
+          <text x="740" y="88" text-anchor="middle" font-size="10" fill="#0369a1">「问-答」对 · 教指令遵循</text>
+          <text x="740" y="108" text-anchor="middle" font-size="10.5" fill="#0369a1">类比：<tspan font-weight="600">刷题库</tspan>练答题规范</text>
+          <line x1="40" y1="142" x2="380" y2="142" stroke="#94a3b8" stroke-width="1" marker-end="url(#m-rd)"/>
+          <text x="210" y="136" text-anchor="middle" font-size="10" fill="#64748b">知识进阶</text>
+          <text x="500" y="146" text-anchor="middle" font-size="11" font-weight="700" fill="#0369a1">CPT → SFT → xPO</text>
+          <line x1="620" y1="142" x2="960" y2="142" stroke="#94a3b8" stroke-width="1" marker-end="url(#m-rd)"/>
+          <text x="790" y="136" text-anchor="middle" font-size="10" fill="#64748b">行为对齐</text>
+        </svg>
+        <p class="gl-cap"><b>一句话</b>：CPT 读书长知识，SFT 刷题学规矩。<b>记忆钩子</b>：先读书再刷题。</p>
+      </div>
       <div class="gl-conf">
         <h4>9. LoRA vs 全参微调</h4>
         <ul>
           <li>这俩是怎么改参数（省显存的低秩适配 vs 全改），和「用 SFT 还是 xPO」是<b>正交的</b>。可以 LoRA+SFT，也可以 LoRA+DPO。</li>
         </ul>
+      </div>
+      <div class="gl-diagram">
+        <svg viewBox="0 0 1000 200" role="img" aria-labelledby="orth-title orth-desc">
+          <title id="orth-title">改参数方式与训练目标正交矩阵</title>
+          <desc id="orth-desc">行是怎么改参数：LoRA 低秩适配或全参。列是学什么目标：SFT 或 xPO。四个组合都成立，两件事互不冲突。</desc>
+          <text x="40" y="26" fill="#334155" font-size="13" font-weight="700">两个独立旋钮，随便组合</text>
+          <text x="300" y="52" text-anchor="middle" font-size="11" fill="#94a3b8" font-weight="600">学什么 →</text>
+          <text x="120" y="98" text-anchor="middle" font-size="11" fill="#94a3b8" font-weight="600">怎么改 ↑</text>
+          <rect x="240" y="62" width="200" height="36" rx="5" fill="#e2e8f0"/><text x="340" y="85" text-anchor="middle" font-size="11.5" font-weight="700" fill="#334155">SFT（学模仿）</text>
+          <rect x="452" y="62" width="200" height="36" rx="5" fill="#e2e8f0"/><text x="552" y="85" text-anchor="middle" font-size="11.5" font-weight="700" fill="#334155">xPO（学偏好）</text>
+          <rect x="40" y="106" width="192" height="36" rx="5" fill="#f1f5f9"/><text x="136" y="129" text-anchor="middle" font-size="11.5" font-weight="700" fill="#334155">LoRA（贴条）</text>
+          <rect x="240" y="106" width="200" height="36" rx="5" fill="#fff" stroke="#cbd5e1"/><text x="340" y="129" text-anchor="middle" font-size="10.5" fill="#334155">LoRA + SFT ✓</text>
+          <rect x="452" y="106" width="200" height="36" rx="5" fill="#f0f9ff" stroke="#0369a1"/><text x="552" y="129" text-anchor="middle" font-size="10.5" fill="#0369a1" font-weight="700">LoRA + DPO ✓ 本项目</text>
+          <rect x="40" y="150" width="192" height="36" rx="5" fill="#f1f5f9"/><text x="136" y="173" text-anchor="middle" font-size="11.5" font-weight="700" fill="#334155">全参（全改）</text>
+          <rect x="240" y="150" width="200" height="36" rx="5" fill="#fff" stroke="#cbd5e1"/><text x="340" y="173" text-anchor="middle" font-size="10.5" fill="#334155">全参 + SFT ✓</text>
+          <rect x="452" y="150" width="200" height="36" rx="5" fill="#fff" stroke="#cbd5e1"/><text x="552" y="173" text-anchor="middle" font-size="10.5" fill="#334155">全参 + GRPO ✓</text>
+          <text x="700" y="106" font-size="10.5" fill="#64748b">「贴条还是全改」回答</text>
+          <text x="700" y="122" font-size="10.5" fill="#64748b">的是显存问题；</text>
+          <text x="700" y="138" font-size="10.5" fill="#64748b">「模仿还是学偏好」回答</text>
+          <text x="700" y="154" font-size="10.5" fill="#64748b">的是目标问题——两码事。</text>
+          <text x="40" y="192" fill="#94a3b8" font-size="10.5">面试防混淆：被问「你们用 LoRA 还是 DPO」时先澄清两维度——正交性讲清楚是加分项</text>
+        </svg>
+        <p class="gl-cap"><b>一句话</b>：怎么改参数（LoRA/全参）和学什么（SFT/xPO）是两个独立旋钮。<b>记忆钩子</b>：省内存的旋钮 × 定目标的旋钮。</p>
       </div>
       <div class="gl-conf">
         <h4>10. Best-of-N vs GRPO</h4>
@@ -436,6 +825,31 @@
           <li>Best-of-N：推理时采 N 个挑最好，不改权重，纯推理技巧。GRPO：训练时采一组比高低，改权重。</li>
           <li>一个「考试时多写几份挑好的」，一个「平时刷题变强」。</li>
         </ul>
+      </div>
+      <div class="gl-diagram">
+        <svg viewBox="0 0 1000 170" role="img" aria-labelledby="bon-title bon-desc">
+          <title id="bon-title">Best-of-N 与 GRPO 时机对比</title>
+          <desc id="bon-desc">Best-of-N 是推理时采 N 个挑最好的交，权重不变，纯考试技巧。GRPO 是训练时采一组比高低把好坏都变成学习信号改权重，平时刷题变强。</desc>
+          <text x="40" y="26" fill="#334155" font-size="13" font-weight="700">考试技巧 vs 平时刷题</text>
+          <rect x="40" y="44" width="440" height="94" rx="5" fill="#fff" stroke="#cbd5e1"/>
+          <text x="260" y="68" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">Best-of-N · 推理时</text>
+          <g font-size="10" text-anchor="middle">
+            <rect x="70" y="80" width="110" height="28" rx="4" fill="#f1f5f9"/><text x="125" y="98" fill="#334155">答 1（一般）</text>
+            <rect x="184" y="80" width="110" height="28" rx="4" fill="#f0fdf4" stroke="#059669"/><text x="239" y="98" fill="#059669" font-weight="700">答 2（最好）✓ 交卷</text>
+            <rect x="298" y="80" width="110" height="28" rx="4" fill="#f1f5f9"/><text x="353" y="98" fill="#334155">答 3（一般）</text>
+          </g>
+          <text x="260" y="128" text-anchor="middle" font-size="10" fill="#64748b">挑一份交 · 权重一个没动</text>
+          <rect x="520" y="44" width="440" height="94" rx="5" fill="#f0f9ff" stroke="#0369a1"/>
+          <text x="740" y="68" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0369a1">GRPO · 训练时</text>
+          <g font-size="10" text-anchor="middle">
+            <rect x="550" y="80" width="110" height="28" rx="4" fill="#f0fdf4" stroke="#059669"/><text x="605" y="98" fill="#059669">答 1 加分 ↑</text>
+            <rect x="664" y="80" width="110" height="28" rx="4" fill="#fef2f2" stroke="#dc2626"/><text x="719" y="98" fill="#dc2626">答 2 减分 ↓</text>
+            <rect x="778" y="80" width="110" height="28" rx="4" fill="#f0fdf4" stroke="#059669"/><text x="833" y="98" fill="#059669">答 3 加分 ↑</text>
+          </g>
+          <text x="740" y="128" text-anchor="middle" font-size="10" fill="#0369a1" font-weight="600">好坏都记账 · 权重在变强</text>
+          <text x="40" y="160" fill="#94a3b8" font-size="10.5">推理技巧不改模型，训练改模型——「考场上多写几份」救得了一时，「平时刷题」才真的变强</text>
+        </svg>
+        <p class="gl-cap"><b>一句话</b>：Best-of-N 考试多写几份挑好的交（不改权重），GRPO 平时刷题好坏记账（改权重）。<b>记忆钩子</b>：考试技巧 / 平时刷题。</p>
       </div>
       <h3>三、一张关系图（文字版）</h3>
       <pre class="cmd">预训练(CPT) → SFT(学怎么答) → 偏好优化(学哪个更好)
@@ -553,6 +967,34 @@
           <li>两个「切」完全不同：<b>Tokenizer</b> 把文本切成 token ID（模型入口，BPE 词表）；<b>Chunking</b> 把文档切成段（检索入库，按语义/长度切）。</li>
           <li>一个喂模型，一个建索引——管道位置、目的、粒度都不一样。</li>
         </ul>
+      </div>
+      <div class="gl-diagram">
+        <svg viewBox="0 0 1000 208" role="img" aria-labelledby="tkc-title tkc-desc">
+          <title id="tkc-title">Tokenizer 分词与 Chunking 分块对照</title>
+          <desc id="tkc-desc">同一段文档两种切法。Tokenizer 在模型入口把文本切成 token ID 喂模型。Chunking 在检索入库时把文档按语义或长度切成段落建索引。管道位置目的粒度都不同。</desc>
+          <text x="40" y="26" fill="#334155" font-size="13" font-weight="700">同一个「切」字，两个工位</text>
+          <rect x="40" y="44" width="440" height="130" rx="5" fill="#fff" stroke="#0369a1"/>
+          <text x="260" y="68" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0369a1">Tokenizer · 模型入口</text>
+          <g font-size="10" text-anchor="middle">
+            <rect x="70" y="84" width="76" height="30" rx="4" fill="#e0f2fe"/><text x="108" y="103" fill="#0369a1">今天</text>
+            <rect x="150" y="84" width="76" height="30" rx="4" fill="#e0f2fe"/><text x="188" y="103" fill="#0369a1">天气</text>
+            <rect x="230" y="84" width="76" height="30" rx="4" fill="#e0f2fe"/><text x="268" y="103" fill="#0369a1">真好</text>
+            <rect x="310" y="84" width="76" height="30" rx="4" fill="#f0f9ff"/><text x="348" y="103" fill="#0369a1" font-family="'SF Mono',Menlo,monospace">→ 215,893</text>
+          </g>
+          <text x="260" y="136" text-anchor="middle" font-size="10" fill="#64748b">切成 token ID · BPE 词表 · 粒度 = 词块</text>
+          <text x="260" y="156" text-anchor="middle" font-size="10" fill="#0369a1" font-weight="600">目的：喂给模型计算</text>
+          <rect x="520" y="44" width="440" height="130" rx="5" fill="#fff" stroke="#94a3b8"/>
+          <text x="740" y="68" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">Chunking · 检索入库</text>
+          <g font-size="10" text-anchor="middle">
+            <rect x="550" y="84" width="116" height="30" rx="4" fill="#f1f5f9"/><text x="608" y="103" fill="#334155">第 1 段·政策</text>
+            <rect x="670" y="84" width="116" height="30" rx="4" fill="#f1f5f9"/><text x="728" y="103" fill="#334155">第 2 段·流程</text>
+            <rect x="790" y="84" width="116" height="30" rx="4" fill="#f1f5f9"/><text x="848" y="103" fill="#334155">第 3 段·FAQ</text>
+          </g>
+          <text x="740" y="136" text-anchor="middle" font-size="10" fill="#64748b">按语义/长度切段 · 粒度 = 段落</text>
+          <text x="740" y="156" text-anchor="middle" font-size="10" fill="#334155" font-weight="600">目的：建索引供检索</text>
+          <text x="40" y="196" fill="#94a3b8" font-size="10.5">面试一句话：一个在模型前面（喂模型），一个在模型外面（建索引）——管道位置、目的、粒度三不同</text>
+        </svg>
+        <p class="gl-cap"><b>一句话</b>：Tokenizer 切字喂模型（词块级），Chunking 切文档建索引（段落级）。<b>记忆钩子</b>：切字 / 切段。</p>
       </div>
       <div class="gl-conf">
         <h4>2. BM25 vs 向量检索 vs Hybrid</h4>
@@ -685,6 +1127,45 @@
           <li>只报 Hit Rate 会被追问——四档一起报才叫指标体系。</li>
         </ul>
       </div>
+      <div class="gl-diagram">
+        <svg viewBox="0 0 1000 292" role="img" aria-labelledby="metrics-title metrics-desc">
+          <title id="metrics-title">四个检索指标对同一份检索结果的数法</title>
+          <desc id="metrics-desc">左边一份 top6 检索结果，第 2 和第 5 篇相关。四个指标各数各的：Hit Rate 前 3 有没有、Recall 前 3 捞回几篇、MRR 第一篇对的排第几取倒数、NDCG 位置越前贡献越大。</desc>
+          <text x="40" y="26" fill="#334155" font-size="13" font-weight="700">同一份检索结果，四个指标各数各的</text>
+          <rect x="40" y="40" width="250" height="26" rx="5" fill="#e2e8f0"/>
+          <text x="52" y="58" fill="#334155" font-size="11" font-weight="600">检索结果 top6</text>
+          <text x="278" y="58" fill="#64748b" font-size="10" text-anchor="end">2 篇相关</text>
+          <g font-size="10.5">
+            <rect x="40" y="72" width="250" height="26" rx="4" fill="#fff" stroke="#e2e8f0"/><text x="54" y="89" fill="#64748b">#1 会员积分规则</text>
+            <rect x="40" y="102" width="250" height="26" rx="4" fill="#e0f2fe" stroke="#0369a1"/><text x="54" y="119" fill="#0369a1" font-weight="700">#2 取消政策 ✓</text>
+            <rect x="40" y="132" width="250" height="26" rx="4" fill="#fff" stroke="#e2e8f0"/><text x="54" y="149" fill="#64748b">#3 房源设施描述</text>
+            <rect x="40" y="162" width="250" height="26" rx="4" fill="#fff" stroke="#e2e8f0"/><text x="54" y="179" fill="#64748b">#4 入住流程</text>
+            <rect x="40" y="192" width="250" height="26" rx="4" fill="#e0f2fe" stroke="#0369a1"/><text x="54" y="209" fill="#0369a1" font-weight="700">#5 退款流程 ✓</text>
+            <rect x="40" y="222" width="250" height="26" rx="4" fill="#fff" stroke="#e2e8f0"/><text x="54" y="239" fill="#64748b">#6 优惠活动</text>
+          </g>
+          <line x1="312" y1="115" x2="312" y2="208" stroke="#0369a1" stroke-width="1"/>
+          <line x1="312" y1="115" x2="322" y2="115" stroke="#0369a1" stroke-width="1"/>
+          <line x1="312" y1="208" x2="322" y2="208" stroke="#0369a1" stroke-width="1"/>
+          <rect x="330" y="72" width="630" height="40" rx="5" fill="#fff" stroke="#cbd5e1"/>
+          <text x="344" y="89" fill="#0f172a" font-size="11" font-weight="700">Hit Rate@3</text>
+          <text x="344" y="104" fill="#64748b" font-size="10">前 3 篇里「有没有」对的？#2 在 → 有</text>
+          <text x="946" y="97" fill="#0369a1" font-size="12" font-weight="700" text-anchor="end" font-family="'SF Mono',Menlo,monospace">命中 = 1</text>
+          <rect x="330" y="120" width="630" height="40" rx="5" fill="#fff" stroke="#cbd5e1"/>
+          <text x="344" y="137" fill="#0f172a" font-size="11" font-weight="700">Recall@3</text>
+          <text x="344" y="152" fill="#64748b" font-size="10">前 3 篇捞回几篇相关的？只捞到 #2，共 2 篇相关</text>
+          <text x="946" y="145" fill="#334155" font-size="12" font-weight="700" text-anchor="end" font-family="'SF Mono',Menlo,monospace">1/2 = 50%</text>
+          <rect x="330" y="168" width="630" height="40" rx="5" fill="#fff" stroke="#cbd5e1"/>
+          <text x="344" y="185" fill="#0f172a" font-size="11" font-weight="700">MRR</text>
+          <text x="344" y="200" fill="#64748b" font-size="10">第一篇对的排第几？排第 2 位，取倒数</text>
+          <text x="946" y="193" fill="#334155" font-size="12" font-weight="700" text-anchor="end" font-family="'SF Mono',Menlo,monospace">1/2 = 0.5</text>
+          <rect x="330" y="216" width="630" height="40" rx="5" fill="#f8fafc" stroke="#0369a1" stroke-dasharray="4,3"/>
+          <text x="344" y="233" fill="#0f172a" font-size="11" font-weight="700">NDCG</text>
+          <text x="344" y="248" fill="#64748b" font-size="10">位置衰减：排越前贡献越大——#2 的分比 #5 高，比 MRR 更细</text>
+          <text x="946" y="241" fill="#334155" font-size="12" font-weight="700" text-anchor="end" font-family="'SF Mono',Menlo,monospace">0 < p &lt; 1</text>
+          <text x="40" y="276" fill="#94a3b8" font-size="10.5">本项目命中率曲线报的是 Hit Rate@k（30%→47%→73%→80% 那条）——面试时四档一起报才叫指标体系</text>
+        </svg>
+        <p class="gl-cap"><b>一句话</b>：Hit Rate 管「有没有」，Recall 管「捞回几篇」，MRR 管「对的排多前」，NDCG 管「排前排后差多少」。<b>记忆钩子</b>：有没有 → 几篇 → 第几 → 多准。</p>
+      </div>
       <div class="gl-conf">
         <h4>6. FAISS/HNSW/IVF 什么时候才需要</h4>
         <ul>
@@ -692,6 +1173,27 @@
           <li><b>ANN 索引</b>（HNSW 图 / IVF 聚类）：百万级以上才值得，牺牲一点召回率换检索速度。</li>
           <li>工程判断：<b>先量规模再选型</b>，不为 977 篇上 billion-scale 索引。</li>
         </ul>
+      </div>
+      <div class="gl-diagram">
+        <svg viewBox="0 0 1000 172" role="img" aria-labelledby="scale-title scale-desc">
+          <title id="scale-title">规模决定向量检索选型</title>
+          <desc id="scale-desc">文档数量规模轴：977 篇到几十万篇暴力点积够用，百万级以上才值得上 ANN 索引。本项目 977 篇落在暴力区，numpy 矩阵乘就是完整向量检索。</desc>
+          <text x="40" y="26" fill="#334155" font-size="13" font-weight="700">先量规模，再选型</text>
+          <rect x="40" y="44" width="560" height="44" rx="5" fill="#f1f5f9" stroke="#94a3b8"/>
+          <text x="56" y="63" fill="#334155" font-size="11.5" font-weight="700">暴力点积区</text>
+          <text x="56" y="80" fill="#64748b" font-size="10">O(N·d) 全量算一遍 · numpy 矩阵乘 · 结果保真</text>
+          <rect x="604" y="44" width="356" height="44" rx="5" fill="#e0f2fe" stroke="#0369a1"/>
+          <text x="620" y="63" fill="#0369a1" font-size="11.5" font-weight="700">ANN 索引区</text>
+          <text x="620" y="80" fill="#0369a1" font-size="10">HNSW 图 / IVF 聚类 · 快但可能漏（近似的）</text>
+          <line x1="40" y1="112" x2="960" y2="112" stroke="#94a3b8" stroke-width="1" marker-end="url(#m-esb)"/>
+          <line x1="104" y1="104" x2="104" y2="120" stroke="#0369a1" stroke-width="1.4"/>
+          <text x="104" y="136" fill="#0369a1" font-size="10.5" text-anchor="middle" font-weight="700">977 篇 · 本项目</text>
+          <text x="340" y="136" fill="#94a3b8" font-size="10" text-anchor="middle">几千</text>
+          <text x="480" y="136" fill="#94a3b8" font-size="10" text-anchor="middle">几十万</text>
+          <text x="782" y="136" fill="#94a3b8" font-size="10" text-anchor="middle">百万级以上</text>
+          <text x="40" y="162" fill="#94a3b8" font-size="10.5">977 篇全量点积毫秒级出结果——为它上 billion-scale 索引是负优化：建索引慢、还引入近似误差</text>
+        </svg>
+        <p class="gl-cap"><b>一句话</b>：小规模全量算（保真），大规模上索引（换速度）。<b>记忆钩子</b>：几百篇别耍大牌。</p>
       </div>
       <h3>二、评测侧</h3>
       <div class="gl-conf">
@@ -701,6 +1203,31 @@
           <li>一个在解码循环里，一个在召回排序里——面试遇到先澄清语境。</li>
         </ul>
       </div>
+      <div class="gl-diagram">
+        <svg viewBox="0 0 1000 190" role="img" aria-labelledby="tk2-title tk2-desc">
+          <title id="tk2-title">生成侧与检索侧的 Top-k 同名不同物</title>
+          <desc id="tk2-desc">生成侧 Top-k 在解码循环里从概率分布挑词，管一次吐什么字。检索侧 Top-k 在召回排序里取相似度前几篇文档，管带几篇参考资料。</desc>
+          <text x="40" y="26" fill="#334155" font-size="13" font-weight="700">同一个 Top-k，管的事完全不同</text>
+          <rect x="40" y="44" width="440" height="112" rx="5" fill="#fff" stroke="#0369a1"/>
+          <text x="260" y="68" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0369a1">生成侧 Top-k / Top-p · 解码循环里</text>
+          <g font-size="10" text-anchor="middle">
+            <rect x="80" y="84" width="72" height="30" rx="4" fill="#e0f2fe"/><text x="116" y="103" fill="#0369a1">烤 55%</text>
+            <rect x="156" y="84" width="72" height="30" rx="4" fill="#e0f2fe"/><text x="192" y="103" fill="#0369a1">京 30%</text>
+            <rect x="232" y="84" width="72" height="30" rx="4" fill="#f1f5f9"/><text x="268" y="103" fill="#94a3b8">驴 15%</text>
+          </g>
+          <text x="260" y="136" text-anchor="middle" font-size="10" fill="#64748b">从候选词里挑 · 管一次吐什么字 · 随机性来源</text>
+          <rect x="520" y="44" width="440" height="112" rx="5" fill="#fff" stroke="#94a3b8"/>
+          <text x="740" y="68" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">检索侧 Top-k · 召回排序里</text>
+          <g font-size="10" text-anchor="middle">
+            <rect x="560" y="84" width="110" height="30" rx="4" fill="#f0f9ff" stroke="#0369a1"/><text x="615" y="103" fill="#0369a1">#1 政策篇 ✓</text>
+            <rect x="674" y="84" width="110" height="30" rx="4" fill="#f0f9ff" stroke="#0369a1"/><text x="729" y="103" fill="#0369a1">#2 流程篇 ✓</text>
+            <rect x="788" y="84" width="110" height="30" rx="4" fill="#f1f5f9"/><text x="843" y="103" fill="#94a3b8">#3 不要</text>
+          </g>
+          <text x="740" y="136" text-anchor="middle" font-size="10" fill="#64748b">取相似度前几篇 · 管带几篇参考资料 · 窗口大小</text>
+          <text x="40" y="178" fill="#94a3b8" font-size="10.5">面试遇到先澄清语境：「您说的是采样参数还是检索窗口？」——一句话避免答偏</text>
+        </svg>
+        <p class="gl-cap"><b>一句话</b>：生成 Top-k 挑词（解码里），检索 Top-k 挑文档（召回里）。<b>记忆钩子</b>：挑字 / 挑篇。</p>
+      </div>
       <div class="gl-conf">
         <h4>8. LLM-as-Judge vs 规则判分 vs 人工评测</h4>
         <ul>
@@ -708,6 +1235,33 @@
           <li><b>LLM judge</b>：灵活、能评开放回答，但必须降温（temperature 0）+ 复现性校验（本项目同答案两轮独立判卷 0.60/0.60 一致才敢用）。</li>
           <li><b>人工</b>：金标准但贵。可信度排序：规则 &gt; 校验过的 judge &gt; 裸 judge。</li>
         </ul>
+      </div>
+      <div class="gl-diagram">
+        <svg viewBox="0 0 1000 200" role="img" aria-labelledby="judge3-title judge3-desc">
+          <title id="judge3-title">三种判分方式对比</title>
+          <desc id="judge3-desc">规则判分程序判最稳但只适用可验证任务。LLM judge 灵活能评开放回答但必须降温和复现校验。人工是金标准但贵。可信度规则大于校验过的 judge 大于裸 judge。</desc>
+          <text x="40" y="26" fill="#334155" font-size="13" font-weight="700">三位阅卷老师，各有各的用武之地</text>
+          <rect x="40" y="44" width="280" height="118" rx="5" fill="#f0f9ff" stroke="#0369a1"/>
+          <text x="180" y="68" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0369a1">规则判分</text>
+          <text x="180" y="90" text-anchor="middle" font-size="10" fill="#334155">程序判 · 匹配/单测/格式</text>
+          <text x="180" y="108" text-anchor="middle" font-size="10" fill="#64748b">零随机 · 零成本</text>
+          <text x="180" y="128" text-anchor="middle" font-size="10" fill="#0369a1" font-weight="600">只适用可验证任务</text>
+          <text x="180" y="150" text-anchor="middle" font-size="10.5" fill="#0369a1" font-weight="700">可信度 ★★★</text>
+          <rect x="360" y="44" width="280" height="118" rx="5" fill="#fff" stroke="#94a3b8"/>
+          <text x="500" y="68" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">LLM judge（校验过）</text>
+          <text x="500" y="90" text-anchor="middle" font-size="10" fill="#334155">temp=0 + 两轮一致性 0.60/0.60</text>
+          <text x="500" y="108" text-anchor="middle" font-size="10" fill="#64748b">能评开放回答 · 灵活</text>
+          <text x="500" y="128" text-anchor="middle" font-size="10" fill="#334155" font-weight="600">须降温 + 复现校验护航</text>
+          <text x="500" y="150" text-anchor="middle" font-size="10.5" fill="#334155" font-weight="700">可信度 ★★☆</text>
+          <rect x="680" y="44" width="280" height="118" rx="5" fill="#fff" stroke="#cbd5e1"/>
+          <text x="820" y="68" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">裸 judge / 人工</text>
+          <text x="820" y="90" text-anchor="middle" font-size="10" fill="#334155">没校验过的 judge 不可信</text>
+          <text x="820" y="108" text-anchor="middle" font-size="10" fill="#64748b">人工金标准但贵、慢</text>
+          <text x="820" y="128" text-anchor="middle" font-size="10" fill="#334155" font-weight="600">抽查校准 judge 用</text>
+          <text x="820" y="150" text-anchor="middle" font-size="10.5" fill="#94a3b8" font-weight="700">可信度 ★☆☆（裸）/ 金标准（人工）</text>
+          <text x="40" y="184" fill="#94a3b8" font-size="10.5">本项目分工：30 题考卷用 judge（校验过），判卷协议见主页「评测方法论」——先证明裁判可靠再取分数</text>
+        </svg>
+        <p class="gl-cap"><b>一句话</b>：规则最稳管对错，judge 灵活须校验，人工金标准但贵。<b>记忆钩子</b>：程序 / 校验过的模型 / 人。</p>
       </div>
     </div>
     <div class="gl-pane">
@@ -762,12 +1316,63 @@
           <li>代价：长上下文时 KV cache 吃显存的大头，比权重本身还大——所以才有 PagedAttention（vLLM）这类显存管理创新。</li>
         </ul>
       </div>
+      <div class="gl-diagram">
+        <svg viewBox="0 0 1000 192" role="img" aria-labelledby="kvc-title kvc-desc">
+          <title id="kvc-title">KV Cache 空间换时间</title>
+          <desc id="kvc-desc">没有缓存时每吐一个字都要把前文全部重算。有缓存时前文的 K V 中间结果存起来只算新词。代价是长上下文时缓存吃显存的大头。</desc>
+          <text x="40" y="26" fill="#334155" font-size="13" font-weight="700">写字不用每次从头读一遍前文</text>
+          <rect x="40" y="44" width="440" height="108" rx="5" fill="#fff" stroke="#cbd5e1"/>
+          <text x="260" y="68" text-anchor="middle" font-size="11.5" font-weight="700" fill="#dc2626">没有缓存 · 每字重算前文</text>
+          <g font-size="10" text-anchor="middle">
+            <rect x="80" y="82" width="80" height="28" rx="4" fill="#f1f5f9"/><text x="120" y="100" fill="#334155">前文 ×N</text>
+            <rect x="170" y="82" width="60" height="28" rx="4" fill="#fef2f2" stroke="#dc2626"/><text x="200" y="100" fill="#dc2626">又算一遍</text>
+            <rect x="240" y="82" width="60" height="28" rx="4" fill="#fef2f2" stroke="#dc2626"/><text x="270" y="100" fill="#dc2626">又算一遍</text>
+          </g>
+          <text x="260" y="136" text-anchor="middle" font-size="10" fill="#64748b">吐 100 个字 = 把 500 字前文重算 100 遍</text>
+          <rect x="520" y="44" width="440" height="108" rx="5" fill="#f0f9ff" stroke="#0369a1"/>
+          <text x="740" y="68" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0369a1">有 KV Cache · 只算新词</text>
+          <g font-size="10" text-anchor="middle">
+            <rect x="560" y="82" width="200" height="28" rx="4" fill="#e0f2fe"/><text x="660" y="100" fill="#0369a1" font-weight="600">前文 K/V 存好复用 ✓</text>
+            <rect x="770" y="82" width="130" height="28" rx="4" fill="#fff" stroke="#0369a1"/><text x="835" y="100" fill="#0369a1">只算新字 →</text>
+          </g>
+          <text x="740" y="136" text-anchor="middle" font-size="10" fill="#64748b">每个新字只算自己那一步</text>
+          <text x="40" y="176" fill="#94a3b8" font-size="10.5">代价：缓存本身吃显存——长上下文时比权重还大，于是有 PagedAttention（vLLM）这类「显存分页管理」创新</text>
+        </svg>
+        <p class="gl-cap"><b>一句话</b>：KV Cache = 把读过的中间结果记在草稿纸上，写字只算新的。<b>记忆钩子</b>：草稿纸复用。</p>
+      </div>
       <div class="gl-conf">
         <h4>3. Static vs Continuous Batching</h4>
         <ul>
           <li><b>Static</b>：一批请求凑齐同进同出——短的等长的，GPU 大量空转。</li>
           <li><b>Continuous</b>：谁完成立刻补位新请求（迭代级调度）——vLLM 的核心卖点，吞吐翻倍级提升。</li>
         </ul>
+      </div>
+      <div class="gl-diagram">
+        <svg viewBox="0 0 1000 208" role="img" aria-labelledby="batch-title batch-desc">
+          <title id="batch-title">静态与连续批处理对比</title>
+          <desc id="batch-desc">静态批处理一批凑齐同进同出短请求空等长请求。连续批处理谁完成立刻补位新请求 GPU 不空转吞吐翻倍。</desc>
+          <text x="40" y="26" fill="#334155" font-size="13" font-weight="700">摆渡船：等齐一船 vs 随到随上</text>
+          <rect x="40" y="44" width="440" height="126" rx="5" fill="#fff" stroke="#cbd5e1"/>
+          <text x="260" y="68" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">Static · 等齐一船</text>
+          <g font-size="10" text-anchor="middle">
+            <rect x="70" y="84" width="120" height="28" rx="4" fill="#e2e8f0"/><text x="130" y="102" fill="#334155">请求A（长）⏱⏱⏱</text>
+            <rect x="196" y="84" width="120" height="28" rx="4" fill="#f1f5f9"/><text x="256" y="102" fill="#94a3b8">请求B ✓ 完成却干等</text>
+            <rect x="322" y="84" width="120" height="28" rx="4" fill="#f1f5f9"/><text x="382" y="102" fill="#94a3b8">请求C ✓ 完成却干等</text>
+          </g>
+          <text x="260" y="136" text-anchor="middle" font-size="10" fill="#64748b">短请求陪长请求跑完全程 · 算力空转</text>
+          <text x="260" y="156" text-anchor="middle" font-size="10" fill="#dc2626" font-weight="600">B、C 早就答完，位子空着等到 A 结束</text>
+          <rect x="520" y="44" width="440" height="126" rx="5" fill="#f0f9ff" stroke="#0369a1"/>
+          <text x="740" y="68" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0369a1">Continuous · 随完随补</text>
+          <g font-size="10" text-anchor="middle">
+            <rect x="550" y="84" width="120" height="28" rx="4" fill="#e0f2fe"/><text x="610" y="102" fill="#0369a1">请求A 跑着 ⏱</text>
+            <rect x="674" y="84" width="130" height="28" rx="4" fill="#fff" stroke="#0369a1"/><text x="739" y="102" fill="#0369a1">B 完成 → 新请求补位</text>
+            <rect x="808" y="84" width="130" height="28" rx="4" fill="#fff" stroke="#0369a1"/><text x="873" y="102" fill="#0369a1">C 完成 → 再补位</text>
+          </g>
+          <text x="740" y="136" text-anchor="middle" font-size="10" fill="#0369a1" font-weight="600">迭代级调度 · 位子永远不空</text>
+          <text x="740" y="156" text-anchor="middle" font-size="10" fill="#0369a1">vLLM 核心卖点 · 吞吐翻倍级</text>
+          <text x="40" y="192" fill="#94a3b8" font-size="10.5">为什么行：生成是逐 token 的，每个解码步都可以重新编组——调度粒度从「批」细到「一步」</text>
+        </svg>
+        <p class="gl-cap"><b>一句话</b>：Static 等齐一船同进同出，Continuous 谁下船谁补位。<b>记忆钩子</b>：摆渡船 / 快车道。</p>
       </div>
       <div class="gl-conf">
         <h4>4. Temperature vs Top-p vs Top-k vs 重复惩罚</h4>
@@ -882,6 +1487,37 @@
           <li><b>PTQ</b>（训后量化，以上全是）vs <b>QAT</b>（训练中模拟量化，要重训）——日常用的都是 PTQ。</li>
           <li>本项目实操：Qwen3-4B MLX 4bit 2.26GB——量化底座 + 高精度 LoRA 训练，就是 QLoRA 的工程落地。</li>
         </ul>
+      </div>
+      <div class="gl-diagram">
+        <svg viewBox="0 0 1000 178" role="img" aria-labelledby="fmt-title fmt-desc">
+          <title id="fmt-title">四种量化格式的生态位</title>
+          <desc id="fmt-desc">GGUF 属于 llama.cpp 系 CPU 和 Mac 友好。GPTQ 和 AWQ 属于 GPU 服务系训后量化校准。MLX 4bit 是 Apple 生态原生。日常用的全是 PTQ 训后量化。</desc>
+          <text x="40" y="26" fill="#334155" font-size="13" font-weight="700">同一个思路（存粗省内存），四个生态各一份格式</text>
+          <g font-size="10.5" text-anchor="middle">
+            <rect x="40" y="44" width="220" height="92" rx="5" fill="#fff" stroke="#cbd5e1"/>
+            <text x="150" y="68" font-weight="700" fill="#0f172a">GGUF</text>
+            <text x="150" y="88" fill="#64748b">llama.cpp 系</text>
+            <text x="150" y="106" fill="#334155">CPU / Mac 友好</text>
+            <text x="150" y="124" fill="#94a3b8">单文件随手分发</text>
+            <rect x="280" y="44" width="220" height="92" rx="5" fill="#fff" stroke="#cbd5e1"/>
+            <text x="390" y="68" font-weight="700" fill="#0f172a">GPTQ / AWQ</text>
+            <text x="390" y="88" fill="#64748b">GPU 服务系</text>
+            <text x="390" y="106" fill="#334155">训后量化校准</text>
+            <text x="390" y="124" fill="#94a3b8">vLLM/TGI 服务器主流</text>
+            <rect x="520" y="44" width="220" height="92" rx="5" fill="#f0f9ff" stroke="#0369a1"/>
+            <text x="630" y="68" font-weight="700" fill="#0369a1">MLX 4bit ✓ 本项目</text>
+            <text x="630" y="88" fill="#0369a1">Apple 生态原生</text>
+            <text x="630" y="106" fill="#334155">Qwen3-4B 2.26GB</text>
+            <text x="630" y="124" fill="#0369a1">+ 高精度 LoRA = QLoRA 落地</text>
+            <rect x="760" y="44" width="200" height="92" rx="5" fill="#f1f5f9" stroke="#94a3b8"/>
+            <text x="860" y="68" font-weight="700" fill="#0f172a">PTQ / QAT</text>
+            <text x="860" y="88" fill="#64748b">量化时机两派</text>
+            <text x="860" y="106" fill="#334155">PTQ 训后 · 日常全用它</text>
+            <text x="860" y="124" fill="#94a3b8">QAT 训中模拟 · 要重训</text>
+          </g>
+          <text x="40" y="162" fill="#94a3b8" font-size="10.5">选型口诀：跟着运行时走——llama.cpp 配 GGUF，GPU 服务器配 GPTQ/AWQ，Mac 上 MLX 原生格式</text>
+        </svg>
+        <p class="gl-cap"><b>一句话</b>：格式不重要，配套的运行时才重要——GGUF 配 llama.cpp、GPTQ/AWQ 配 GPU server、MLX 配 Mac。<b>记忆钩子</b>：跟运行时走。</p>
       </div>
     </div>
 </div>
