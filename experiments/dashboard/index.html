@@ -1260,6 +1260,9 @@ loss = softplus(-BETA * margin) + 0.1 * nll_chosen  # margin 越大 loss 越小�
     <div class="gl-tabs" id="gl-tabs">
       <button class="gl-tab active" onclick="switchGlTab(0)">xPO 大全</button>
       <button class="gl-tab" onclick="switchGlTab(1)">SFT vs xPO</button>
+      <button class="gl-tab" onclick="switchGlTab(2)">训练与微调</button>
+      <button class="gl-tab" onclick="switchGlTab(3)">检索与评测</button>
+      <button class="gl-tab" onclick="switchGlTab(4)">推理与生成</button>
     </div>
     <div class="gl-pane active">
       <p>下面这张表把主流 xPO 一网打尽，按「<b>离线偏好派 / 在线 RL 派</b>」两栏排，每行给：名字、全称、出处（谁提的 / 哪家模型用过）、适用场景（带判断步骤）、人话一句话。</p>
@@ -1394,6 +1397,217 @@ loss = softplus(-BETA * margin) + 0.1 * nll_chosen  # margin 越大 loss 越小�
                                 ├─ 离线：DPO/KTO/ORPO/SimPO（不采样）
                                 └─ 在线：PPO/GRPO/DAPO/GSPO（要采样）
 反馈来源：人标(RLHF) / AI裁判(RLAIF) / 程序验证(RLVR)</pre>
+    </div>
+    <div class="gl-pane">
+      <p>训练工程里最容易口滑的 10 组概念——每一组都配了本项目的实战背书，追问时可直接引用。</p>
+      <h3>一、口径与精度</h3>
+      <div class="gl-conf">
+        <h4>1. Epoch vs Step vs Batch vs 梯度累积</h4>
+        <ul>
+          <li><b>Batch size</b>：一次同时看几条样本。<b>Step</b>（iteration）：参数更新一次。<b>Epoch</b>：全量数据过完一遍。</li>
+          <li><b>梯度累积</b>：显存不够时攒几小批的梯度再更新一次，等效大批次。</li>
+          <li>换算口诀：4B SFT 跑 1500 步 × batch 4 = 看了 6000 条 ≈ 5082 条数据过 <b>1.2 个 epoch</b>（本项目实战口径）。</li>
+        </ul>
+      </div>
+      <div class="gl-conf">
+        <h4>2. fp32 vs bf16 vs fp16 vs int4</h4>
+        <ul>
+          <li>都是「数字怎么存」：<b>fp32</b> 精确（优化器记账）；<b>bf16</b> 指数位与 fp32 同宽，范围大不易溢出，训练首选；<b>fp16</b> 范围窄，容易溢出/下溢；<b>int4</b> 量化存储，体积砍到零头。</li>
+          <li>实战背书：MPS 上 fp16 会发散 → 强制 bf16（与 minimind 修法逐字相同）；QLoRA = 4bit 量化底座 + bf16 LoRA 层 ≈ 全精度效果。</li>
+        </ul>
+      </div>
+      <div class="gl-conf">
+        <h4>3. LoRA 的 rank vs alpha(scale) vs dropout</h4>
+        <ul>
+          <li><b>rank (r)</b>：低秩矩阵的「宽度」，管<b>容量</b>——能学到多少东西。</li>
+          <li><b>alpha</b>：B·A 输出的放大倍数（实际缩放 = alpha/r），管<b>幅度</b>——学多狠。本项目 rank8/scale20 = 实际缩放 2.5。</li>
+          <li><b>dropout</b>：训练时随机丢一部分 LoRA 通路，防过拟合。</li>
+        </ul>
+      </div>
+      <div class="gl-conf">
+        <h4>4. LoRA vs QLoRA vs DoRA vs 全参微调</h4>
+        <ul>
+          <li><b>全参</b>：所有权重都更新，最贵最重。</li>
+          <li><b>LoRA</b>：冻底座，只训低秩小矩阵（&lt;5% 参数）。</li>
+          <li><b>QLoRA</b>：底座再量化到 4bit，LoRA 层保持高精度——显存 ~7GB vs bf16 ~19GB（本项目 4B 实测）。</li>
+          <li><b>DoRA</b>：把权重分解成「幅度 × 方向」，方向用 LoRA 调，效果略好计算略贵。</li>
+        </ul>
+      </div>
+      <div class="gl-conf">
+        <h4>5. Learning Rate vs Warmup vs Decay</h4>
+        <ul>
+          <li><b>lr</b>：每步参数挪多大。<b>Warmup</b>：开头从 0 慢慢升——初始梯度乱，直接大步会跑飞。</li>
+          <li><b>Decay/Cosine</b>：后期慢慢降——先粗调后精调。</li>
+          <li>一条 lr 到底不是不行，是「开局容易炸、结尾不精细」。DPO 比 SFT 更娇气（本项目 DPO 用 1e-5 vs SFT 1e-4）。</li>
+        </ul>
+      </div>
+      <h3>二、诊断与调控</h3>
+      <div class="gl-conf">
+        <h4>6. Training loss vs Validation loss</h4>
+        <ul>
+          <li><b>training loss</b>：训练集上的，几乎永远在降。<b>validation loss</b>：没训过的数据上考——才反映泛化能力。</li>
+          <li>判读：train 降 val 升 = 过拟合；train 降 val 纹丝不动 = 小样本正常现象（本项目冒烟 10 条数据 val 2.309 不动，不是 bug）。</li>
+        </ul>
+      </div>
+      <div class="gl-conf">
+        <h4>7. 过拟合 vs 灾难性遗忘</h4>
+        <ul>
+          <li><b>过拟合</b>：把训练集背下来了，新题不会——学得太「贴」。</li>
+          <li><b>灾难性遗忘</b>：学新任务把旧能力抹掉——学得太「狠」。本项目 30M DPO lr 1e-6 时遗忘复读能力就是标本。</li>
+          <li>对策方向：过拟合 → 加数据多样性/早停；遗忘 → 小 lr/掺旧数据/SFT 辅助锚（DPO 防漂移项 0.1·NLL 就是这个思路）。</li>
+        </ul>
+      </div>
+      <div class="gl-conf">
+        <h4>8. 梯度裁剪 vs 权重衰减 vs Dropout</h4>
+        <ul>
+          <li>三种防跑飞手段，起作用的阶段不同：<b>梯度裁剪</b>在 backward 后把过大的梯度按比例压（<code>clip_grad_norm_</code>，防梯度爆炸）；<b>权重衰减</b>在 optimizer 里每次更新往 0 轻推（防权重过大）；<b>Dropout</b> 在 forward 随机丢神经元（防共适应）。</li>
+        </ul>
+      </div>
+      <div class="gl-conf">
+        <h4>9. Loss vs Perplexity（困惑度）</h4>
+        <ul>
+          <li>loss 是交叉熵，越小越好；<b>PPL = e^loss</b>，含义是「模型对下一个词平均在多少个候选里犹豫」。</li>
+          <li>loss 2.3 ≈ PPL 10（平均在 10 个词里挑一个）；loss 降到 1 以下意味着 PPL &lt; 3，接缝非常紧。</li>
+        </ul>
+      </div>
+      <div class="gl-conf">
+        <h4>10. fuse 烘进底座 vs 挂载 adapter</h4>
+        <ul>
+          <li><b>挂载</b>：底座和 adapter 分开存，运行时 <code>load(model, adapter_path=…)</code> 动态加载（MLX ~2s/次），可随时换、可逆。</li>
+          <li><b>fuse</b>：把 B·A 数学烘进 W 变单文件——无需 adapter、推理零开销，但不可逆。数学上与挂载严格等价（本项目实测 Δlogits 0.003）。</li>
+          <li>本项目用法：fuse 出 <code>qwen4b-cs-flat</code> 当 DPO 的参考模型；技能类 adapter 保持挂载（多 LoRA 编排）。</li>
+        </ul>
+      </div>
+    </div>
+    <div class="gl-pane">
+      <p>五行检索矩阵背后的术语体系——每组都对应矩阵实验里的一手数据，面试官追问时可以下钻到具体数字。</p>
+      <h3>一、检索侧</h3>
+      <div class="gl-conf">
+        <h4>1. Tokenizer 分词 vs Chunking 分块</h4>
+        <ul>
+          <li>两个「切」完全不同：<b>Tokenizer</b> 把文本切成 token ID（模型入口，BPE 词表）；<b>Chunking</b> 把文档切成段（检索入库，按语义/长度切）。</li>
+          <li>一个喂模型，一个建索引——管道位置、目的、粒度都不一样。</li>
+        </ul>
+      </div>
+      <div class="gl-conf">
+        <h4>2. BM25 vs 向量检索 vs Hybrid</h4>
+        <ul>
+          <li><b>BM25</b>：关键词匹配（词频 + 稀有度加权），改一个说法就抓瞎。向量：语义相似度（嵌入空间距离），换个说法也能命中。</li>
+          <li>本项目同协议实测：top2 命中率 BM25 <b>30% vs 向量 67%</b>——语义检索的优势是量化的，不是感觉的。</li>
+          <li><b>Hybrid</b>：两路召回合并去重，互补短板（残余 zero 题的主力修法）。</li>
+        </ul>
+      </div>
+      <div class="gl-conf">
+        <h4>3. Embedding 模型（召回）vs Reranker（精排）</h4>
+        <ul>
+          <li><b>召回模型</b>（bi-encoder，如 bge-small-zh）：问题和文档<b>各自</b>编码算距离——快、可预计算入库，但粗。</li>
+          <li><b>精排模型</b>（cross-encoder）：问题和文档<b>拼一起</b>过模型打分——准但慢，只能处理少量候选。</li>
+          <li>标准流水线：向量召回 top100 → 精排选 top5 → 进 prompt。</li>
+        </ul>
+      </div>
+      <div class="gl-conf">
+        <h4>4. RAG vs 微调 vs 长上下文</h4>
+        <ul>
+          <li>「知识放哪」三选一：<b>RAG</b> 放外部库——随时更新、可溯源，适合政策类；<b>微调</b> 内化进权重——改行为/格式/口径；<b>长上下文</b> 全塞 prompt——简单但贵、注意力会稀释。</li>
+          <li>本项目矩阵结论：RAG vs 权重注入不是二选一，是<b>检索质量 × 模型能力</b>的乘积。</li>
+        </ul>
+      </div>
+      <div class="gl-conf">
+        <h4>5. Hit Rate vs Recall vs MRR vs NDCG</h4>
+        <ul>
+          <li><b>Hit Rate@k</b>：前 k 篇里「有没有」对的（最粗，本项目 30→80% 用的就是它）。<b>Recall@k</b>：多篇答案时「找回来几篇」。</li>
+          <li><b>MRR</b>：第一篇对的排第几（取倒数，越前越高）。<b>NDCG</b>：带位置衰减的排序质量，比 MRR 更细。</li>
+          <li>只报 Hit Rate 会被追问——四档一起报才叫指标体系。</li>
+        </ul>
+      </div>
+      <div class="gl-conf">
+        <h4>6. FAISS/HNSW/IVF 什么时候才需要</h4>
+        <ul>
+          <li>暴力点积 O(N·d)：几千到几十万篇完全够用——本项目 977 篇 numpy 矩阵乘就是完整向量检索。</li>
+          <li><b>ANN 索引</b>（HNSW 图 / IVF 聚类）：百万级以上才值得，牺牲一点召回率换检索速度。</li>
+          <li>工程判断：<b>先量规模再选型</b>，不为 977 篇上 billion-scale 索引。</li>
+        </ul>
+      </div>
+      <h3>二、评测侧</h3>
+      <div class="gl-conf">
+        <h4>7. 采样 Top-k/Top-p vs 检索 Top-k</h4>
+        <ul>
+          <li>同名撞车经典款：<b>生成侧</b>的 Top-k/Top-p 管从概率分布里怎么挑词（解码策略，采样随机性的来源）；<b>检索侧</b>的 Top-k 管取相似度前几篇（窗口大小）。</li>
+          <li>一个在解码循环里，一个在召回排序里——面试遇到先澄清语境。</li>
+        </ul>
+      </div>
+      <div class="gl-conf">
+        <h4>8. LLM-as-Judge vs 规则判分 vs 人工评测</h4>
+        <ul>
+          <li><b>规则判分</b>：程序判（匹配/单测/格式）——最稳，但只适用可验证任务。</li>
+          <li><b>LLM judge</b>：灵活、能评开放回答，但必须降温（temperature 0）+ 复现性校验（本项目同答案两轮独立判卷 0.60/0.60 一致才敢用）。</li>
+          <li><b>人工</b>：金标准但贵。可信度排序：规则 &gt; 校验过的 judge &gt; 裸 judge。</li>
+        </ul>
+      </div>
+    </div>
+    <div class="gl-pane">
+      <p>从「模型有了」到「服务上线」之间的一串概念——生产化追问的高频区，也是 demo 边界意识的试金石。</p>
+      <h3>一、生成过程</h3>
+      <div class="gl-conf">
+        <h4>1. Prefill vs Decode 两阶段</h4>
+        <ul>
+          <li><b>Prefill</b>：一次性并行读完整个 prompt（算力密集）——决定首字延迟 <b>TTFT</b>。</li>
+          <li><b>Decode</b>：之后一个 token 一个 token 串行吐（带宽密集）——决定每字延迟 <b>TPOT</b>。</li>
+          <li>长 prompt 短回答 → 瓶颈在 prefill；长回答 → 瓶颈在 decode。</li>
+        </ul>
+      </div>
+      <div class="gl-conf">
+        <h4>2. KV Cache 是什么</h4>
+        <ul>
+          <li>生成第 N 个词时，前 N-1 个词的 Key/Value 中间结果不必重算——缓存下来复用。空间换时间。</li>
+          <li>代价：长上下文时 KV cache 吃显存的大头，比权重本身还大——所以才有 PagedAttention（vLLM）这类显存管理创新。</li>
+        </ul>
+      </div>
+      <div class="gl-conf">
+        <h4>3. Static vs Continuous Batching</h4>
+        <ul>
+          <li><b>Static</b>：一批请求凑齐同进同出——短的等长的，GPU 大量空转。</li>
+          <li><b>Continuous</b>：谁完成立刻补位新请求（迭代级调度）——vLLM 的核心卖点，吞吐翻倍级提升。</li>
+        </ul>
+      </div>
+      <div class="gl-conf">
+        <h4>4. Temperature vs Top-p vs Top-k vs 重复惩罚</h4>
+        <ul>
+          <li><b>Temperature</b>：分布「锐度」旋钮——0 等价 greedy，越高越随机（本项目 identity 误判事故的元凶之一就是 temp 0.85 的采样随机性）。</li>
+          <li><b>Top-k</b>：只留概率前 k 个词再归一。<b>Top-p</b>（nucleus）：只留累计概率达 p 的最小词集——候选数随分布自适应。</li>
+          <li><b>Repetition penalty</b>：给已出现过的词降权，压复读。</li>
+        </ul>
+      </div>
+      <div class="gl-conf">
+        <h4>5. Greedy vs Beam Search vs Sampling</h4>
+        <ul>
+          <li><b>Greedy</b>：每步选最大概率——稳但呆，容易陷入重复。</li>
+          <li><b>Beam</b>：同时保 N 条候选路径，最后选整体最优——翻译/结构化任务好，创意写作呆板且贵。</li>
+          <li><b>Sampling</b>：按概率抽——有活力，对话/创作标配（配合上面四个参数调）。</li>
+        </ul>
+      </div>
+      <h3>二、框架选型</h3>
+      <div class="gl-conf">
+        <h4>6. vLLM / SGLang / Ollama / llama.cpp / MLX-LM 速查</h4>
+        <table>
+          <tr><th>框架</th><th>定位</th><th>一句话记忆点</th></tr>
+          <tr><td>vLLM</td><td>GPU 服务化事实标准</td><td>PagedAttention + continuous batching，吞吐标杆</td></tr>
+          <tr><td>SGLang</td><td>GPU 服务化新锐</td><td>RadixAttention 前缀缓存，多轮/共享前缀场景强</td></tr>
+          <tr><td>Ollama / llama.cpp</td><td>本地消费级</td><td>GGUF 格式，一台笔记本跑起来</td></tr>
+          <tr><td>MLX-LM</td><td>Mac Apple Silicon 原生</td><td>统一内存 + Metal，本项目主力（LoRA 训练 + 推理）</td></tr>
+        </table>
+        <ul>
+          <li>选型逻辑：云端服务化 vLLM/SGLang，个人本地 Ollama，Mac 全栈（训练+推理一体）MLX-LM。</li>
+        </ul>
+      </div>
+      <div class="gl-conf">
+        <h4>7. 量化格式地图：GGUF / GPTQ / AWQ / MLX 4bit</h4>
+        <ul>
+          <li>都是「把权重存粗」但生态不同：<b>GGUF</b>（llama.cpp 系，CPU/Mac 友好）、<b>GPTQ/AWQ</b>（GPU 服务系，训练后量化校准）、<b>MLX 4bit</b>（Apple 生态原生）。</li>
+          <li><b>PTQ</b>（训后量化，以上全是）vs <b>QAT</b>（训练中模拟量化，要重训）——日常用的都是 PTQ。</li>
+          <li>本项目实操：Qwen3-4B MLX 4bit 2.26GB——量化底座 + 高精度 LoRA 训练，就是 QLoRA 的工程落地。</li>
+        </ul>
+      </div>
     </div>
   </div>
 </div>
