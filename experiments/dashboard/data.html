@@ -11,10 +11,16 @@
   }
   * { margin: 0; padding: 0; box-sizing: border-box; }
   body { background: var(--bg); color: var(--text); font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; line-height: 1.7; padding-bottom: 60px; -webkit-font-smoothing: antialiased; }
-  .wrap { max-width: 960px; margin: 0 auto; padding: 24px 20px; }
-  a.back { display: inline-block; font-size: 12.5px; color: var(--muted); text-decoration: none; border: 1px solid var(--border); border-radius: 999px; padding: 3px 13px; margin-bottom: 16px; }
-  a.back:hover { background: var(--link); border-color: var(--link); color: #fff; }
-  h1 { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; margin-bottom: 4px; }
+  .wrap { max-width: 960px; margin: 0 auto; padding: 18px 20px 56px; }
+  /* 顶栏与术语页（glossary.html）同款：sticky 毛玻璃 + 方框返回钮 + h2 */
+  .gl-topbar { position: sticky; top: 0; z-index: 10; background: rgba(255,255,255,.92); backdrop-filter: blur(8px); border-bottom: 1px solid #e2e8f0; }
+  .gl-topbar-in { max-width: 960px; margin: 0 auto; padding: 12px 20px 10px; }
+  .gl-head { display: flex; align-items: center; gap: 10px; }
+  .gl-head h2 { margin: 0; font-size: 19px; }
+  .gl-home { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px;
+    border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; color: #475569; font-size: 15px;
+    text-decoration: none; flex-shrink: 0; }
+  .gl-home:hover { background: #0369a1; border-color: #0369a1; color: #fff; }
   .subtitle { color: var(--muted); font-size: 13.5px; margin-bottom: 14px; }
   .subtitle b { color: var(--text); }
 
@@ -65,9 +71,10 @@
 </style>
 </head>
 <body>
+<div class="gl-topbar"><div class="gl-topbar-in">
+  <div class="gl-head"><a class="gl-home" href="/index.html" title="返回指挥台">←</a><h2>🗂 数据档案</h2></div>
+</div></div>
 <div class="wrap">
-  <a class="back" href="index.html">← 返回指挥台</a>
-  <h1>数据档案</h1>
   <p class="subtitle">工程用到的<b>每一份料</b>：来源、类型、规模，点开即看真实样本。注册表硬编码在 <code>serve.py</code>，预览走 <code>/api/data/preview</code> 白名单端点。</p>
   <div class="stat-row" id="stats"></div>
   <div class="gl-tabs" id="tabs"></div>
