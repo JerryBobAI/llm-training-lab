@@ -146,6 +146,13 @@ async function togglePv(id) {
   const pv = document.getElementById('pv-' + id);
   const btn = document.querySelector(`#ds-${id} .pv-btn`);
   if (pv.classList.contains('open')) { pv.classList.remove('open'); btn.textContent = '展开预览'; return; }
+  // 互斥：展开一个自动收起其他，免得满页都是拉开的预览
+  document.querySelectorAll('.pv.open').forEach(o => {
+    o.classList.remove('open');
+    const oid = o.id.slice(3);
+    const ob = document.querySelector(`#ds-${oid} .pv-btn`);
+    if (ob) ob.textContent = '展开预览';
+  });
   pv.classList.add('open'); btn.textContent = '收起';
   if (!pv.dataset.loaded) { pv.dataset.loaded = '1'; pvSkip[id] = 0; await loadPv(id); }
 }
