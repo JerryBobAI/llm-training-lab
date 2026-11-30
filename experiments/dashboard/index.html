@@ -204,6 +204,7 @@
       <h1>LLM 训练学习指挥台</h1>
       <p class="subtitle">三条路线 · 一个网页：看原理 → 跑实验 → 记迭代 · <span id="updated"></span></p>
     </div>
+    <a class="gl-btn" href="/data.html">🗂 数据档案</a>
     <a class="gl-btn" href="/glossary.html">📖 术语说明</a>
   </div>
 
@@ -288,10 +289,9 @@
         box.scrollIntoView({ behavior: 'smooth', block: 'center' });
         const t = setInterval(async () => {
           const s = await (await fetch('/api/status')).json();
-          if (key.startsWith('nanogpt_')) {
-            const lg = await (await fetch('/api/joblog?key=' + key)).json();
-            if (lg.tail && lg.tail.length) box.textContent = lg.tail.join('\n');
-          }
+          // 所有 job 一律读日志刷结果框（quantangshi_* 不是 nanogpt_ 前缀，曾因此永远空白）
+          const lg = await (await fetch('/api/joblog?key=' + key)).json();
+          if (lg.tail && lg.tail.length) box.textContent = lg.tail.join('\n');
           if (s.job.key === null) { clearInterval(t); markBtn(btn, null); }
         }, 3000);
       }
