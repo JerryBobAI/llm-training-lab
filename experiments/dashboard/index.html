@@ -72,7 +72,7 @@
   button.btn-wait { opacity: .45; cursor: not-allowed; }
   @keyframes dotswipe { 0% { clip-path: inset(0 2.1em 0 0); } 25% { clip-path: inset(0 1.4em 0 0); } 50% { clip-path: inset(0 .7em 0 0); } 75% { clip-path: inset(0 0 0 0); } 100% { clip-path: inset(0 2.1em 0 0); } }
   .result-box { background: #f8fafc; border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; font-family: "SF Mono", Menlo, monospace; font-size: 12.5px; white-space: pre-wrap; word-break: break-all; max-height: 340px; overflow-y: auto; }
-  .stat-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-top: 8px; }
+  .stat-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-top: 8px; margin-bottom: 14px; }
   .stat { background: #f8fafc; border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; }
   .stat .k { color: var(--muted); font-size: 12px; }
   .stat .v { font-size: 18px; font-weight: 600; font-family: "SF Mono", Menlo, monospace; }
@@ -148,6 +148,10 @@
   .prompt-sel { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
   .prompt-sel button { background: #f7f9fc; color: var(--text); border: 1px solid var(--border); border-radius: 20px; padding: 6px 14px; cursor: pointer; font-size: 13px; }
   .prompt-sel button.active { background: var(--text); border-color: var(--text); color: #fff; }
+  #evo-list { max-height: 520px; overflow-y: auto; padding-right: 8px; }
+  #evo-list::-webkit-scrollbar { width: 6px; }
+  #evo-list::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+  #evo-list::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
   .glossary { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
   .g-item { background: #f8fafc; border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; font-size: 13px; }
   .g-item b { color: var(--accent); font-size: 14px; }
@@ -1267,6 +1271,46 @@ loss = softplus(-BETA * margin) + 0.1 * nll_chosen  # margin 越大 loss 越小�
         <tr><td>人机协作闭环：用户修订 → 数据 → 改进</td><td>Agent-in-the-Loop 飞轮：客服修订 → SFT 数据 → 模型升级</td><td><b>反馈回路</b>——510 条 X 官方回复就是「人工修订信号」的产物。飞轮不是独立组件，是把反馈管线的产物直接喂回训练</td></tr>
         <tr><td>外部记忆/RAG：查文档再回答 vs 死记硬背</td><td>RAG vs 权重注入（SFT）</td><td><b>知识放哪</b>——外部可更新的（查）vs 内化的（练）。这次的量化结论：不是二选一，是<b>检索质量 × 模型能力的乘积</b>；知识频繁变（政策）用 RAG，稳定行为方式（口径/语气）用 SFT/DPO</td></tr>
       </table>
+      <svg viewBox="0 0 1000 268" role="img" aria-labelledby="trans-title trans-desc" font-family="-apple-system,sans-serif" style="display:block;margin:10px 0 4px">
+        <title id="trans-title">Agent 经验到 ML 的四组迁移映射</title>
+        <desc id="trans-desc">左边四个 Agent 工程侧已知概念，右边对应的 ML 新知识：tool-use 路由映射多 LoRA 编排即分诊，插件系统映射 multi-LoRA 服务化即热插拔，人机协作闭环映射 Agent-in-the-Loop 飞轮即反馈回路，外部记忆映射 RAG 与权重注入即知识放哪。</desc>
+        <text x="40" y="24" fill="#334155" font-size="12.5" font-weight="700">同一个架构思想，换了个名字</text>
+        <text x="260" y="48" text-anchor="middle" font-size="10.5" fill="#94a3b8" font-weight="600">Agent/工程侧（已会）</text>
+        <text x="740" y="48" text-anchor="middle" font-size="10.5" fill="#0369a1" font-weight="600">ML 侧（这次学到）</text>
+        <rect x="40" y="58" width="400" height="42" rx="5" fill="#fff" stroke="#cbd5e1"/>
+        <text x="60" y="76" font-size="11" font-weight="600" fill="#334155">tool-use 路由</text>
+        <text x="60" y="91" font-size="9.5" fill="#64748b">按意图选工具</text>
+        <line x1="446" y1="79" x2="514" y2="79" stroke="#0369a1" stroke-width="1.2" marker-end="url(#dga)"/>
+        <text x="480" y="70" text-anchor="middle" font-size="9.5" fill="#0369a1" font-weight="700">分诊</text>
+        <rect x="520" y="58" width="440" height="42" rx="5" fill="#f0f9ff" stroke="#0369a1"/>
+        <text x="540" y="76" font-size="11" font-weight="600" fill="#0369a1">多 LoRA 编排路由</text>
+        <text x="540" y="91" font-size="9.5" fill="#0369a1">按意图挂 adapter · 混技能会串味</text>
+        <rect x="40" y="108" width="400" height="42" rx="5" fill="#fff" stroke="#cbd5e1"/>
+        <text x="60" y="126" font-size="11" font-weight="600" fill="#334155">插件系统</text>
+        <text x="60" y="141" font-size="9.5" fill="#64748b">核心进程 + 按需加载插件</text>
+        <line x1="446" y1="129" x2="514" y2="129" stroke="#0369a1" stroke-width="1.2" marker-end="url(#dga)"/>
+        <text x="480" y="120" text-anchor="middle" font-size="9.5" fill="#0369a1" font-weight="700">热插拔</text>
+        <rect x="520" y="108" width="440" height="42" rx="5" fill="#f0f9ff" stroke="#0369a1"/>
+        <text x="540" y="126" font-size="11" font-weight="600" fill="#0369a1">multi-LoRA 服务化（LoRAX 模式）</text>
+        <text x="540" y="141" font-size="9.5" fill="#0369a1">进程内 ~ms · MLX load ~2s → 生产常驻池</text>
+        <rect x="40" y="158" width="400" height="42" rx="5" fill="#fff" stroke="#cbd5e1"/>
+        <text x="60" y="176" font-size="11" font-weight="600" fill="#334155">人机协作闭环</text>
+        <text x="60" y="191" font-size="9.5" fill="#64748b">用户修订 → 数据 → 改进</text>
+        <line x1="446" y1="179" x2="514" y2="179" stroke="#0369a1" stroke-width="1.2" marker-end="url(#dga)"/>
+        <text x="480" y="170" text-anchor="middle" font-size="9.5" fill="#0369a1" font-weight="700">反馈回路</text>
+        <rect x="520" y="158" width="440" height="42" rx="5" fill="#f0f9ff" stroke="#0369a1"/>
+        <text x="540" y="176" font-size="11" font-weight="600" fill="#0369a1">Agent-in-the-Loop 飞轮</text>
+        <text x="540" y="191" font-size="9.5" fill="#0369a1">510 条 X 官方回复 = 人工修订信号产物</text>
+        <rect x="40" y="208" width="400" height="42" rx="5" fill="#fff" stroke="#cbd5e1"/>
+        <text x="60" y="226" font-size="11" font-weight="600" fill="#334155">外部记忆 / RAG</text>
+        <text x="60" y="241" font-size="9.5" fill="#64748b">查文档再回答 vs 死记硬背</text>
+        <line x1="446" y1="229" x2="514" y2="229" stroke="#0369a1" stroke-width="1.2" marker-end="url(#dga)"/>
+        <text x="480" y="220" text-anchor="middle" font-size="9.5" fill="#0369a1" font-weight="700">知识放哪</text>
+        <rect x="520" y="208" width="440" height="42" rx="5" fill="#f0f9ff" stroke="#0369a1"/>
+        <text x="540" y="226" font-size="11" font-weight="600" fill="#0369a1">RAG vs 权重注入（SFT）</text>
+        <text x="540" y="241" font-size="9.5" fill="#0369a1">检索质量 × 模型能力 = 乘积，不是二选一</text>
+        <text x="40" y="262" fill="#94a3b8" font-size="10.5">面试开场版：「我把分诊/插件/反馈闭环/外部记忆，在模型权重层又做了一遍——专家从 API 变成 adapter 文件，架构完全同构。」</text>
+      </svg>
       <div class="dg-ana"><b>一句话版本（面试开场就能用）</b>：「我原来做 Agent 的分诊/插件/反馈闭环/外部记忆，这次在模型权重层面把同一套架构又做了一遍——区别只是『专家』从 API 变成了 LoRA adapter，『插件市场』变成了 adapter 文件。架构思维完全同构。」</div>
       <details><summary>这个叙事为什么值钱（点开）</summary><div class="dg-body">MLE 岗位面试官对 Agent 背景候选人的默认担忧是「会不会只会调 API、不懂模型内部」。这张表把担忧反转成优势：我不是从零学 ML，是<b>带着架构直觉进入权重层</b>，且每条迁移都有动手实验背书（不是纸上类比）——路由器真跑通了三路分诊，multi-LoRA 真踩了 2s 挂载成本的坑，飞轮真用 510 条数据训出了泛化的安抚 LoRA，RAG vs SFT 真有五行矩阵的量化结论。</div></details>
     </div>
@@ -1285,6 +1329,36 @@ loss = softplus(-BETA * margin) + 0.1 * nll_chosen  # margin 越大 loss 越小�
         <tr><td>④ 推理服务化</td><td>mlx_lm.generate 单进程</td><td>OpenAI 兼容 server + 流式 + 并发批处理</td><td>mlx-lm 自带 server 可直接起；批处理吞吐、KV cache 复用</td></tr>
         <tr><td>⑤ 飞轮数据管线自动化</td><td>手工五层落盘（990 篇/510 对话/200 JD）</td><td>定期抓取 → 清洗 → QA 合成 → 增量 SFT 全自动</td><td>数据版本化（每次训练可追溯到数据快照）、合成 QA 质量抽检</td></tr>
       </table>
+      <svg viewBox="0 0 1000 292" role="img" aria-labelledby="road-title road-desc" font-family="-apple-system,sans-serif" style="display:block;margin:10px 0 4px">
+        <title id="road-title">从 demo 到生产的五条拓展线</title>
+        <desc id="road-desc">五条线各画一段从 demo 现状到生产形态的路：multi-LoRA 服务化、检索层升级、ICA-RAG 对照、推理服务化、飞轮数据管线自动化。骨架是路由层加专家池加检索层加评测闭环四件套。</desc>
+        <text x="40" y="24" fill="#334155" font-size="12.5" font-weight="700">每条线：现有地基 → 生产形态</text>
+        <text x="340" y="48" text-anchor="middle" font-size="10.5" fill="#94a3b8" font-weight="600">现状（demo 地基）</text>
+        <text x="760" y="48" text-anchor="middle" font-size="10.5" fill="#0369a1" font-weight="600">生产形态</text>
+        <g>
+          <text x="40" y="77" font-size="11" font-weight="600" fill="#334155">① multi-LoRA 服务化</text>
+          <rect x="180" y="60" width="320" height="32" rx="5" fill="#f1f5f9" stroke="#e2e8f0"/><text x="196" y="80" font-size="10" fill="#64748b">按需 load ~2s + 正则路由</text>
+          <line x1="506" y1="76" x2="554" y2="76" stroke="#0369a1" stroke-width="1.2" marker-end="url(#dga)"/>
+          <rect x="560" y="60" width="400" height="32" rx="5" fill="#f0f9ff" stroke="#0369a1"/><text x="576" y="80" font-size="10" fill="#0369a1">adapter 常驻池 + 意图分类器路由（LoRAX 模式）</text>
+          <text x="40" y="121" font-size="11" font-weight="600" fill="#334155">② 检索层升级</text>
+          <rect x="180" y="104" width="320" height="32" rx="5" fill="#f1f5f9" stroke="#e2e8f0"/><text x="196" y="124" font-size="10" fill="#64748b">numpy 点积 + bge ONNX（977 篇）</text>
+          <line x1="506" y1="120" x2="554" y2="120" stroke="#0369a1" stroke-width="1.2" marker-end="url(#dga)"/>
+          <rect x="560" y="104" width="400" height="32" rx="5" fill="#f0f9ff" stroke="#0369a1"/><text x="576" y="124" font-size="10" fill="#0369a1">向量库 + hybrid 检索（向量∪BM25 融合去重）</text>
+          <text x="40" y="165" font-size="11" font-weight="600" fill="#334155">③ ICA-RAG vs 编排器</text>
+          <rect x="180" y="148" width="320" height="32" rx="5" fill="#f1f5f9" stroke="#e2e8f0"/><text x="196" y="168" font-size="10" fill="#64748b">两条路各通了，还没对撞</text>
+          <line x1="506" y1="164" x2="554" y2="164" stroke="#0369a1" stroke-width="1.2" marker-end="url(#dga)"/>
+          <rect x="560" y="148" width="400" height="32" rx="5" fill="#f0f9ff" stroke="#0369a1"/><text x="576" y="168" font-size="10" fill="#0369a1">同卷量化：检索注入 vs 权重路由的准确率对照</text>
+          <text x="40" y="209" font-size="11" font-weight="600" fill="#334155">④ 推理服务化</text>
+          <rect x="180" y="192" width="320" height="32" rx="5" fill="#f1f5f9" stroke="#e2e8f0"/><text x="196" y="212" font-size="10" fill="#64748b">mlx_lm.generate 单进程</text>
+          <line x1="506" y1="208" x2="554" y2="208" stroke="#0369a1" stroke-width="1.2" marker-end="url(#dga)"/>
+          <rect x="560" y="192" width="400" height="32" rx="5" fill="#f0f9ff" stroke="#0369a1"/><text x="576" y="212" font-size="10" fill="#0369a1">OpenAI 兼容 server + 流式 + 并发批处理</text>
+          <text x="40" y="253" font-size="11" font-weight="600" fill="#334155">⑤ 飞轮数据管线</text>
+          <rect x="180" y="236" width="320" height="32" rx="5" fill="#f1f5f9" stroke="#e2e8f0"/><text x="196" y="256" font-size="10" fill="#64748b">手工五层落盘（990 篇/510 对话/200 JD）</text>
+          <line x1="506" y1="252" x2="554" y2="252" stroke="#0369a1" stroke-width="1.2" marker-end="url(#dga)"/>
+          <rect x="560" y="236" width="400" height="32" rx="5" fill="#f0f9ff" stroke="#0369a1"/><text x="576" y="256" font-size="10" fill="#0369a1">抓取→清洗→QA 合成→增量 SFT 全自动 + 数据版本化</text>
+        </g>
+        <text x="40" y="284" fill="#94a3b8" font-size="10.5">骨架 = 路由层 + 专家池 + 检索层 + 评测闭环，四件都有能跑的最小实现——生产化是每件各自变强，不推倒重来</text>
+      </svg>
       <div class="dg-ana"><b>架构判断（说人话）</b>：这套系统的骨架是「<b>路由层 + 专家池 + 检索层 + 评测闭环</b>」四件套——现在四件都有能跑的最小实现，生产化是每件各自变强，不需要推倒重来。这也是第一天就定「编排路由器」架构的回报：加专家 = 加 adapter 文件 + 路由表一行，零代码改动。</div>
       <details><summary>面试里怎么讲边界（点开）</summary><div class="dg-body">主动讲边界比被问出来体面：「现在路由是正则、检索是单路、服务是单进程——三个都知道生产该长什么样（意图分类 / hybrid / 并发 server），但 demo 阶段先验证核心假设（知识能不能注入、检索值不值得修），工程包装放到假设验证之后。顺序是先证明方向对，再堆工程量。」——这本身就是工程判断力的展示。</div></details>
     </div>
