@@ -271,8 +271,13 @@ def _resolve(ds):
 
 
 def _count_jsonl(path):
-    if path in _count_cache:
-        return _count_cache[path]
+    try:
+        mtime = os.stat(path).st_mtime_ns
+    except OSError:
+        return None
+    key = (path, mtime)   # 重训重写 jsonl 后旧计数自动失效
+    if key in _count_cache:
+        return _count_cache[key]
     n = 0
     try:
         with open(path, "rb") as f:
@@ -280,7 +285,7 @@ def _count_jsonl(path):
                 n += 1
     except OSError:
         return None
-    _count_cache[path] = n
+    _count_cache[key] = n
     return n
 
 
@@ -384,7 +389,10 @@ def data_preview(ds, skip=0, n=5, file=None):
         # 目录：文件列表（可带 ?file= 看单文件）
         if file:
             fp = os.path.normpath(os.path.join(p, file))
-            if not fp.startswith(os.path.abspath(p) + os.sep) or not os.path.isfile(fp):
+            # 词法围栏 + realpath 围栏：目录内 symlink 指向外部文件时后者必越界
+            if not fp.startswith(os.path.abspath(p) + os.sep) \
+                    or not os.path.isfile(fp) \
+                    or not os.path.realpath(fp).startswith(os.path.realpath(p) + os.sep):
                 return {"error": "bad file"}
             ext = fp.rsplit(".", 1)[-1]
             if ext == "pkl":
@@ -421,7 +429,7 @@ def data_preview(ds, skip=0, n=5, file=None):
             text = raw.decode(errors="replace")
     else:
         text = raw.decode(errors="replace")
-    if len(raw) > _FILE_TRUNC:
+    if len(text) > _FILE_TRUNC:   # 按字符判截：中文文件按字节判会虚报「截断」
         text = text[:_FILE_TRUNC] + f"\n…（截断，文件共 {_fmt_size(os.path.getsize(p))}）"
     return {"kind": kind, "name": os.path.basename(p), "text": text}
 
@@ -552,7 +560,7 @@ class Handler(BaseHTTPRequestHandler):
             except OSError:
                 self._json({"notes": "(lab_notes.md not found)"})
         elif path == "/api/joblog":
-            qs = dict(p.split("=", 1) for p in self.path.split("?")[1].split("&") if "=" in p)
+            qs = dict(p.split("=", 1) for p in self.path.split("?", 1)[-1].split("&") if "=" in p)
             key = qs.get("key", "")
             spec = JOBS.get(key)
             if not spec or "logfile" not in spec:
@@ -560,21 +568,28 @@ class Handler(BaseHTTPRequestHandler):
                 return
             self._json({"tail": tail_file(spec["logfile"], 25)})
         elif path == "/api/data/list":
-            self._json({"datasets": data_list()})
-        elif path == "/api/data/preview":
-            qs = dict(p.split("=", 1) for p in self.path.split("?")[1].split("&") if "=" in p)
-            from urllib.parse import unquote
-            ds = next((d for d in DATASETS if d["id"] == qs.get("id")), None)
-            if not ds:
-                self._json({"error": "unknown id"}, 404)
-                return
             try:
-                skip = max(0, int(qs.get("skip", "0")))
-                n = min(999, max(1, int(qs.get("n", "5"))))
-            except ValueError:
-                skip, n = 0, 5
-            self._json(data_preview(ds, skip=skip, n=n,
-                                    file=unquote(qs.get("file", "")) or None))
+                self._json({"datasets": data_list()})
+            except Exception as e:
+                self._json({"error": f"{type(e).__name__}: {e}"}, 500)
+        elif path == "/api/data/preview":
+            # qs/IO 全兜底：断连会让前端 fetch 直接抛异常，页面静默卡死（无 query 时 [1] 曾 IndexError）
+            try:
+                qs = dict(p.split("=", 1) for p in self.path.split("?", 1)[-1].split("&") if "=" in p)
+                from urllib.parse import unquote_plus   # URLSearchParams 把空格编成 +，unquote 不还原
+                ds = next((d for d in DATASETS if d["id"] == qs.get("id")), None)
+                if not ds:
+                    self._json({"error": "unknown id"}, 404)
+                    return
+                try:
+                    skip = max(0, int(qs.get("skip", "0")))
+                    n = min(999, max(1, int(qs.get("n", "5"))))
+                except ValueError:
+                    skip, n = 0, 5
+                self._json(data_preview(ds, skip=skip, n=n,
+                                        file=unquote_plus(qs.get("file", "")) or None))
+            except Exception as e:
+                self._json({"error": f"{type(e).__name__}: {e}"}, 500)
         elif path == "/healthz":
             self._json({"ok": True})
         else:
