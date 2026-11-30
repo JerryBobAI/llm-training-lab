@@ -35,6 +35,32 @@
   .pill-nav { display:inline-block; padding:3px 12px; border:1px solid #cbd5e1; border-radius:999px; font-size:11.5px; color:#334155; text-decoration:none; background:#f8fafc; }
   .pill-nav:hover { background:#0369a1; border-color:#0369a1; color:#fff; }
   html { scroll-behavior:smooth; }
+  /* ── header 术语入口 + 术语说明 overlay ── */
+  .title-row { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; }
+  .gl-btn { flex-shrink:0; margin-top:10px; padding:7px 16px; border:1px solid #cbd5e1; border-radius:999px; background:#fff; color:#334155; font-size:13px; cursor:pointer; }
+  .gl-btn:hover { background:#0369a1; border-color:#0369a1; color:#fff; }
+  .gl-overlay { display:none; position:fixed; inset:0; z-index:100; background:rgba(15,23,42,.45); overflow-y:auto; padding:4vh 16px; }
+  .gl-overlay.open { display:block; }
+  .gl-panel { max-width:1080px; margin:0 auto; background:#fff; border-radius:14px; padding:22px 28px 28px; }
+  .gl-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:14px; }
+  .gl-head h2 { margin:0; font-size:19px; }
+  .gl-close { border:none; background:#f1f5f9; color:#475569; width:30px; height:30px; border-radius:8px; font-size:15px; cursor:pointer; }
+  .gl-close:hover { background:#e2e8f0; }
+  .gl-tabs { display:flex; gap:6px; border-bottom:2px solid #e2e8f0; margin-bottom:16px; }
+  .gl-tab { padding:7px 16px; border:none; background:none; font-size:13px; color:#64748b; cursor:pointer; border-bottom:2px solid transparent; margin-bottom:-2px; }
+  .gl-tab.active { color:#0369a1; font-weight:600; border-bottom-color:#0369a1; }
+  .gl-pane { display:none; font-size:13px; line-height:1.7; }
+  .gl-pane.active { display:block; }
+  .gl-pane h3 { margin:18px 0 8px; font-size:15px; color:#0f172a; }
+  .gl-pane table { border-collapse:collapse; width:100%; margin:10px 0; font-size:12.5px; }
+  .gl-pane th { background:#f8fafc; text-align:left; }
+  .gl-pane td, .gl-pane th { border:1px solid #e2e8f0; padding:7px 10px; vertical-align:top; }
+  .gl-pane td:first-child { font-weight:600; white-space:nowrap; }
+  .gl-pane code { font-family:"SF Mono",Menlo,monospace; font-size:12px; background:#f1f5f9; padding:0 5px; border-radius:4px; }
+  .gl-flow { background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:14px 18px; margin:10px 0; }
+  .gl-flow p { margin:7px 0; }
+  .gl-motto { background:#ecfdf5; border:1px solid #a7f3d0; border-radius:10px; padding:12px 18px; margin:10px 0; }
+  .gl-motto p { margin:6px 0; }
 
   .tabpane { display: none; }
   .tabpane.active { display: block; }
@@ -164,8 +190,13 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>LLM 训练学习指挥台</h1>
-  <p class="subtitle">三条路线 · 一个网页：看原理 → 跑实验 → 记迭代 · <span id="updated"></span></p>
+  <div class="title-row">
+    <div>
+      <h1>LLM 训练学习指挥台</h1>
+      <p class="subtitle">三条路线 · 一个网页：看原理 → 跑实验 → 记迭代 · <span id="updated"></span></p>
+    </div>
+    <button class="gl-btn" onclick="openGlossary()">📖 术语说明</button>
+  </div>
 
   <!-- 三路线导航：sticky header，点击卡片切换 tab -->
   <div class="roadmap">
@@ -1212,6 +1243,62 @@ loss = softplus(-BETA * margin) + 0.1 * nll_chosen  # margin 越大 loss 越小�
 
   <p class="footer-tip">本地 server：<code>experiments/serve.py</code> · 127.0.0.1:8790 · 触发按钮走白名单 API，无 shell 拼接</p>
 </div>
+
+<!-- ══════ 术语说明 overlay（右上角入口）══════ -->
+<div class="gl-overlay" id="gl-overlay" onclick="if(event.target===this)closeGlossary()">
+  <div class="gl-panel">
+    <div class="gl-head">
+      <h2>📖 术语说明</h2>
+      <button class="gl-close" onclick="closeGlossary()">✕</button>
+    </div>
+    <div class="gl-tabs" id="gl-tabs">
+      <button class="gl-tab active" onclick="switchGlTab(0)">xPO 家族大全</button>
+    </div>
+    <div class="gl-pane active">
+      <p>下面这张表把主流 xPO 一网打尽，按「<b>离线偏好派 / 在线 RL 派</b>」两栏排，每行给：名字、全称、出处（谁提的 / 哪家模型用过）、适用场景（带判断步骤）、人话一句话。</p>
+      <h3>一、离线偏好优化派（不采样、拿数据直接学）</h3>
+      <table>
+        <tr><th>简称</th><th>全称</th><th>来源 / 谁在用</th><th>适用场景（判断步骤）</th><th>人话一句话</th></tr>
+        <tr><td>DPO</td><td>Direct Preference Optimization</td><td>Rafailov 2023；Zephyr、Llama-3 对齐基线</td><td>①有 (prompt, 好答, 坏答) 配对 ②SFT 后想轻量对齐 ③要标准基线 → 选它</td><td>拿「A 比 B 好」直接学，不训 RM 不采样</td></tr>
+        <tr><td>IPO</td><td>Identity Preference Optimization</td><td>Azar 2024</td><td>①同 DPO 数据 ②DPO 训几轮就飘/过拟合 ③偏好接近确定性 → 换 IPO</td><td>DPO 加刹车，不让好坏差距拉太满</td></tr>
+        <tr><td>KTO</td><td>Kahneman-Tversky Optimization</td><td>Ethayarajh 2024；Contextual AI Archangel</td><td>①只有单条 👍/👎、采纳/丢弃 ②凑不出配对 ③标签不平衡 → 选它</td><td>不要配对，单条好坏就能训</td></tr>
+        <tr><td>ORPO</td><td>Odds Ratio Preference Optimization</td><td>Hong 2024</td><td>①想 SFT+对齐一步做完 ②不想存参考模型 ③算力紧 → 选它</td><td>把「学答」和「压坏答」合成一个 loss</td></tr>
+        <tr><td>SimPO</td><td>Simple Preference Optimization</td><td>Meng 2024 NeurIPS</td><td>①有配对但显存紧 ②怕模型写长骗分 ③想去参考模型 → 选它</td><td>用长度归一化分当奖励，不要参考模型</td></tr>
+        <tr><td>cDPO</td><td>Conservative DPO</td><td>Mitchell 2023</td><td>①偏好标签有噪声/标注不一 ②怕错标带偏 → 选它</td><td>给偏好标签做平滑，抗脏数据</td></tr>
+        <tr><td>sDPO</td><td>Stepwise DPO</td><td>Kim 2024</td><td>①数据大、DPO 一轮吃不下 ②想分阶段更新参考 → 选它</td><td>把偏好数据切片，每轮换一次参考模型</td></tr>
+        <tr><td>TDPO</td><td>Token-level DPO</td><td>Zeng 2024 ICML</td><td>①要 token 级信用分配 ②长回答里只有局部差 → 选它</td><td>把 DPO 的奖励拆到每个词上</td></tr>
+      </table>
+      <h3>二、在线 RL 派（要采样、有奖励信号）</h3>
+      <table>
+        <tr><th>简称</th><th>全称</th><th>来源 / 谁在用</th><th>适用场景（判断步骤）</th><th>人话一句话</th></tr>
+        <tr><td>PPO</td><td>Proximal Policy Optimization</td><td>Schulman 2017 OpenAI；InstructGPT/ChatGPT 初代</td><td>①有 RM ②多步/长轨迹要细信用分配 ③显存管够要稳 → 选它</td><td>老牌在线 RL，带 Critic 逐词打分，重但稳</td></tr>
+        <tr><td>GRPO</td><td>Group Relative Policy Optimization</td><td>DeepSeek 2024（DeepSeekMath→R1）</td><td>①奖励可验证（数学/代码/格式）②想砍掉 Critic 省显存 ③同题采一组互比 → 选它</td><td>同题采 8 个答案，组内比高低，不要价值网</td></tr>
+        <tr><td>DAPO</td><td>Decoupled Clip and Dynamic sAmpling PO</td><td>字节 Seed 2025</td><td>①GRPO 训长 CoT 飘/熵崩 ②全对全错题浪费算力 ③要冲 pass@1 → 选它</td><td>GRPO 打四补丁：动态采样+非对称裁剪+token loss+超长罚</td></tr>
+        <tr><td>GSPO</td><td>Group Sequence Policy Optimization</td><td>Qwen 团队 2025（Qwen3 系）</td><td>①MoE 或超长序列 ②GRPO 一跑 loss 炸 ③要序列级稳定 → 选它</td><td>把「逐词比值」改成「整句一个比值」，MoE 不炸</td></tr>
+        <tr><td>GMPO</td><td>Geometric-Mean Policy Optimization</td><td>MSR 2025</td><td>①GRPO 被个别怪 token 带偏 ②想数学上更稳 → 选它</td><td>比值用几何平均替算术平均，压异常词</td></tr>
+        <tr><td>GFPO</td><td>Group Filtered Policy Optimization</td><td>MSR 2025</td><td>①模型越训越话痨 ②想压长度不掉分 → 选它</td><td>多采样只留短且对的，治啰嗦</td></tr>
+        <tr><td>CISPO</td><td>Clipping-based Importance Sampling PO</td><td>2025 社区</td><td>①反思词（wait/recheck）被裁掉 ②要保住稀有 token → 选它</td><td>只裁权重不裁 token，别把「等等」剪没了</td></tr>
+      </table>
+      <p style="color:#64748b">注：RLAIF 不是 xPO，是「AI 当裁判供反馈」，底下挂 DPO/GRPO/PPO 都行；Rejection Sampling 也不是 PO，是「采一堆留对的做 SFT」。</p>
+      <h3>三、二元判断流（照着问就能定）</h3>
+      <div class="gl-flow">
+        <p><b>1. 奖励能程序判对错？</b>（答案匹配/单测/格式）</p>
+        <p>· 能 → <b>GRPO</b>；长 CoT 飘 → <b>DAPO</b>；MoE/超长炸 → <b>GSPO</b>；话痨 → <b>GFPO</b></p>
+        <p>· 不能 → 下一条</p>
+        <p><b>2. 有 (好,坏) 配对？</b></p>
+        <p>· 有 → <b>DPO</b>；过拟合 → <b>IPO</b>；显存紧/怕长骗 → <b>SimPO</b>；想合 SFT 一步 → <b>ORPO</b></p>
+        <p>· 没有，只有单条 👍👎 → <b>KTO</b></p>
+        <p><b>3. 有 RM、多步工具调用、要最稳？</b> → <b>PPO</b></p>
+        <p><b>4. 标签脏/错标多？</b> → <b>cDPO</b>；数据太大想分阶段？ → <b>sDPO</b></p>
+      </div>
+      <h3>四、一句话总口诀</h3>
+      <div class="gl-motto">
+        <p>· <b>离线省事</b>：DPO 起手，飘了 IPO，紧了 SimPO，单条 KTO，合批 ORPO</p>
+        <p>· <b>在线推理</b>：能验对错 GRPO，长链 DAPO，MoE GSPO，啰嗦 GFPO，多步 PPO</p>
+      </div>
+    </div>
+  </div>
+</div>
 <script>
 // 每个 tab 记住自己的滚动位置，切换时恢复（不混用）
 const tabScroll = { 1: 0, 2: 0, 3: 0 };
@@ -1576,6 +1663,23 @@ fetch('/api/notes').then(r=>r.json()).then(j => {
   renderNotes();
 });
 document.getElementById('updated').textContent = new Date().toLocaleTimeString('zh-CN');
+
+// 术语说明 overlay：右上角入口，Esc/点遮罩关闭
+function openGlossary() {
+  document.getElementById('gl-overlay').classList.add('open');
+  document.body.style.overflow = 'hidden';
+}
+function closeGlossary() {
+  document.getElementById('gl-overlay').classList.remove('open');
+  document.body.style.overflow = '';
+}
+function switchGlTab(i) {
+  document.querySelectorAll('#gl-tabs .gl-tab').forEach((t, k) => t.classList.toggle('active', k === i));
+  document.querySelectorAll('.gl-pane').forEach((p, k) => p.classList.toggle('active', k === i));
+}
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') closeGlossary();
+});
 // 训练循环五步动画：逐节点点亮
 function tlPlay(btn) {
   if (btn.dataset.busy) return;
