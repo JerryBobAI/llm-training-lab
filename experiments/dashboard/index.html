@@ -61,6 +61,12 @@
   .gl-flow p { margin:7px 0; }
   .gl-motto { background:#ecfdf5; border:1px solid #a7f3d0; border-radius:10px; padding:12px 18px; margin:10px 0; }
   .gl-motto p { margin:6px 0; }
+  .gl-pane ul { margin:7px 0 4px; padding-left:18px; }
+  .gl-pane li { margin:6px 0; }
+  .gl-pane li::marker { color:#94a3b8; }
+  .gl-pane h4 { margin:0; font-size:13.5px; color:#0f172a; }
+  .gl-conf { padding:11px 2px 13px; border-bottom:1px dashed #e2e8f0; }
+  .gl-conf:last-of-type { border-bottom:none; }
 
   .tabpane { display: none; }
   .tabpane.active { display: block; }
@@ -1306,41 +1312,83 @@ loss = softplus(-BETA * margin) + 0.1 * nll_chosen  # margin 越大 loss 越小�
         <p>· <b>xPO</b>（DPO/GRPO/PPO…）：给的是比较或打分——A 比 B 好、这条 7 分、这题做对了。学的是<b>哪个更好</b>。</p>
       </div>
       <p><b>关键差别</b>：</p>
-      <p>· SFT 只吃正样本（好答案），xPO 吃好+坏（或打分）。</p>
-      <p>· SFT 不告诉模型「什么不该说」，xPO 会主动压坏答案。</p>
-      <p>· SFT 是「模仿」，xPO 是「优化偏好」。</p>
+      <ul>
+        <li>SFT 只吃正样本（好答案），xPO 吃好+坏（或打分）。</li>
+        <li>SFT 不告诉模型「什么不该说」，xPO 会主动压坏答案。</li>
+        <li>SFT 是「模仿」，xPO 是「优化偏好」。</li>
+      </ul>
       <div class="gl-motto"><p><b>顺序上</b>：一般先 SFT 让模型会说话，再 xPO 让它说得更讨人喜欢/更对。<b>SFT 是地基，xPO 是装修。</b></p></div>
       <h3>二、容易混淆的概念（按「最常被搞混」排序）</h3>
-      <p><b>1. RLHF vs xPO</b></p>
-      <p>· RLHF 是大范式：人标偏好 → 训 RM → 用 RL 优化。PPO 是它最经典的实现。</p>
-      <p>· xPO 里 DPO/KTO 是绕开 RL 的捷径，直接拿偏好学，不训 RM 不采样。所以 DPO 属于「偏好优化」，但严格说不是「RL」。</p>
-      <p><b>2. RM（奖励模型）vs Critic（价值网络）</b></p>
-      <p>· RM：看「整条回答好不好」，给一个分。<b>裁判</b>。</p>
-      <p>· Critic：看「当前写到第几个词，大概最终能得几分」，逐 token 估。<b>助教</b>。</p>
-      <p>· PPO 俩都要，GRPO 只要 RM（或验证器），DPO 俩都不要。</p>
-      <p><b>3. 在线 vs 离线</b></p>
-      <p>· 在线：模型现场生成再打分（PPO/GRPO）。离线：用现成数据学（DPO/KTO）。</p>
-      <p>· 一句话：在线要采样、贵、能探索；离线省事、稳、吃现成饭。</p>
-      <p><b>4. 偏好（preference）vs 奖励（reward）vs 验证（verifiable）</b></p>
-      <p>· 偏好：A 比 B 好，只有方向。奖励：这条 7.3 分，有大小。可验证：单测过没过，对错由程序判，最干净。</p>
-      <p>· 三者都能喂 xPO，但可信度：<b>可验证 &gt; 奖励 &gt; 偏好</b>（人标的）。</p>
-      <p><b>5. Rejection Sampling vs GRPO</b></p>
-      <p>· 都采样打分，但 RS 只留好的做 SFT，坏的扔掉；GRPO 好的加分坏的减分，正负都用。</p>
-      <p>· RS 简单稳但学不到「别这么答」；GRPO 信号更全但要工程。</p>
-      <p><b>6. RLAIF vs RLHF</b></p>
-      <p>· 只差「裁判是谁」：RLHF 人当裁判，RLAIF 强 LLM 当裁判。底层优化器可以一样。</p>
-      <p>· 风险：AI 裁判会自我偏好、风格坍缩，事实/代码别让它单独扛。</p>
-      <p><b>7. DPO vs PPO（最经典混淆）</b></p>
-      <p>· DPO：离线、无 RM、无采样、一次前向出 loss，轻。PPO：在线、有 RM、有 Critic、要 rollout，重但信用分配细。</p>
-      <p>· 不是「新旧替代」，是「省事 vs 精细」两条路。</p>
-      <p><b>8. SFT vs 继续预训练（CPT）</b></p>
-      <p>· CPT：拿海量无标注文本接着预训练，学知识/语言能力。SFT：拿「问-答」对教指令遵循。</p>
-      <p>· 顺序：CPT → SFT → xPO。</p>
-      <p><b>9. LoRA vs 全参微调</b></p>
-      <p>· 这俩是怎么改参数（省显存的低秩适配 vs 全改），和「用 SFT 还是 xPO」是<b>正交的</b>。可以 LoRA+SFT，也可以 LoRA+DPO。</p>
-      <p><b>10. Best-of-N vs GRPO</b></p>
-      <p>· Best-of-N：推理时采 N 个挑最好，不改权重，纯推理技巧。GRPO：训练时采一组比高低，改权重。</p>
-      <p>· 一个「考试时多写几份挑好的」，一个「平时刷题变强」。</p>
+      <div class="gl-conf">
+        <h4>1. RLHF vs xPO</h4>
+        <ul>
+          <li>RLHF 是大范式：人标偏好 → 训 RM → 用 RL 优化。PPO 是它最经典的实现。</li>
+          <li>xPO 里 DPO/KTO 是绕开 RL 的捷径，直接拿偏好学，不训 RM 不采样。所以 DPO 属于「偏好优化」，但严格说不是「RL」。</li>
+        </ul>
+      </div>
+      <div class="gl-conf">
+        <h4>2. RM（奖励模型）vs Critic（价值网络）</h4>
+        <ul>
+          <li>RM：看「整条回答好不好」，给一个分。<b>裁判</b>。</li>
+          <li>Critic：看「当前写到第几个词，大概最终能得几分」，逐 token 估。<b>助教</b>。</li>
+          <li>PPO 俩都要，GRPO 只要 RM（或验证器），DPO 俩都不要。</li>
+        </ul>
+      </div>
+      <div class="gl-conf">
+        <h4>3. 在线 vs 离线</h4>
+        <ul>
+          <li>在线：模型现场生成再打分（PPO/GRPO）。离线：用现成数据学（DPO/KTO）。</li>
+          <li>一句话：在线要采样、贵、能探索；离线省事、稳、吃现成饭。</li>
+        </ul>
+      </div>
+      <div class="gl-conf">
+        <h4>4. 偏好（preference）vs 奖励（reward）vs 验证（verifiable）</h4>
+        <ul>
+          <li>偏好：A 比 B 好，只有方向。奖励：这条 7.3 分，有大小。可验证：单测过没过，对错由程序判，最干净。</li>
+          <li>三者都能喂 xPO，但可信度：<b>可验证 &gt; 奖励 &gt; 偏好</b>（人标的）。</li>
+        </ul>
+      </div>
+      <div class="gl-conf">
+        <h4>5. Rejection Sampling vs GRPO</h4>
+        <ul>
+          <li>都采样打分，但 RS 只留好的做 SFT，坏的扔掉；GRPO 好的加分坏的减分，正负都用。</li>
+          <li>RS 简单稳但学不到「别这么答」；GRPO 信号更全但要工程。</li>
+        </ul>
+      </div>
+      <div class="gl-conf">
+        <h4>6. RLAIF vs RLHF</h4>
+        <ul>
+          <li>只差「裁判是谁」：RLHF 人当裁判，RLAIF 强 LLM 当裁判。底层优化器可以一样。</li>
+          <li>风险：AI 裁判会自我偏好、风格坍缩，事实/代码别让它单独扛。</li>
+        </ul>
+      </div>
+      <div class="gl-conf">
+        <h4>7. DPO vs PPO（最经典混淆）</h4>
+        <ul>
+          <li>DPO：离线、无 RM、无采样、一次前向出 loss，轻。PPO：在线、有 RM、有 Critic、要 rollout，重但信用分配细。</li>
+          <li>不是「新旧替代」，是「省事 vs 精细」两条路。</li>
+        </ul>
+      </div>
+      <div class="gl-conf">
+        <h4>8. SFT vs 继续预训练（CPT）</h4>
+        <ul>
+          <li>CPT：拿海量无标注文本接着预训练，学知识/语言能力。SFT：拿「问-答」对教指令遵循。</li>
+          <li>顺序：CPT → SFT → xPO。</li>
+        </ul>
+      </div>
+      <div class="gl-conf">
+        <h4>9. LoRA vs 全参微调</h4>
+        <ul>
+          <li>这俩是怎么改参数（省显存的低秩适配 vs 全改），和「用 SFT 还是 xPO」是<b>正交的</b>。可以 LoRA+SFT，也可以 LoRA+DPO。</li>
+        </ul>
+      </div>
+      <div class="gl-conf">
+        <h4>10. Best-of-N vs GRPO</h4>
+        <ul>
+          <li>Best-of-N：推理时采 N 个挑最好，不改权重，纯推理技巧。GRPO：训练时采一组比高低，改权重。</li>
+          <li>一个「考试时多写几份挑好的」，一个「平时刷题变强」。</li>
+        </ul>
+      </div>
       <h3>三、一张关系图（文字版）</h3>
       <pre class="cmd">预训练(CPT) → SFT(学怎么答) → 偏好优化(学哪个更好)
                                 ├─ 离线：DPO/KTO/ORPO/SimPO（不采样）
