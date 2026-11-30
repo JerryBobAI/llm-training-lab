@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>数据档案 · LLM 训练学习指挥台</title>
+<style>
+  :root {
+    --bg: #ffffff; --card: #ffffff; --border: #e2e8f0; --text: #0f172a;
+    --muted: #64748b; --accent: #0f172a; --link: #0369a1;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: var(--bg); color: var(--text); font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; line-height: 1.7; padding-bottom: 60px; -webkit-font-smoothing: antialiased; }
+  .wrap { max-width: 960px; margin: 0 auto; padding: 24px 20px; }
+  a.back { display: inline-block; font-size: 12.5px; color: var(--muted); text-decoration: none; border: 1px solid var(--border); border-radius: 999px; padding: 3px 13px; margin-bottom: 16px; }
+  a.back:hover { background: var(--link); border-color: var(--link); color: #fff; }
+  h1 { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; margin-bottom: 4px; }
+  .subtitle { color: var(--muted); font-size: 13.5px; margin-bottom: 14px; }
+  .subtitle b { color: var(--text); }
+
+  /* 统计条 */
+  .stat-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin-bottom: 20px; }
+  .stat { background: #f8fafc; border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; }
+  .stat .k { color: var(--muted); font-size: 12px; }
+  .stat .v { font-size: 18px; font-weight: 600; font-family: "SF Mono", Menlo, monospace; }
+
+  /* tab 导航 */
+  .gl-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; position: sticky; top: 0; background: var(--bg); padding: 10px 0; z-index: 30; border-bottom: 1px solid var(--border); }
+  .gl-tabs button { border: 1px solid var(--border); background: #fff; color: var(--muted); font-size: 13px; padding: 6px 16px; border-radius: 999px; cursor: pointer; transition: all .15s; }
+  .gl-tabs button:hover { border-color: #94a3b8; color: var(--text); }
+  .gl-tabs button.active { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .gl-pane { display: none; }
+  .gl-pane.active { display: block; }
+
+  /* 数据集卡 */
+  .ds-card { border: 1px solid var(--border); border-radius: 10px; padding: 15px 18px 13px; margin-bottom: 13px; background: #fff; }
+  .ds-card h3 { font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .ds-card h3 .fmt { font-family: "SF Mono", Menlo, monospace; font-size: 10.5px; font-weight: 500; color: var(--link); background: #f0f9ff; border: 1px solid #bae6fd; border-radius: 6px; padding: 1px 8px; }
+  .ds-card h3 .cnt { font-family: "SF Mono", Menlo, monospace; font-size: 11px; color: var(--muted); font-weight: 400; margin-left: auto; }
+  .ds-meta { font-size: 12.5px; color: var(--muted); margin: 4px 0 2px; }
+  .ds-meta b { color: var(--text); font-weight: 600; }
+  .ds-use { font-size: 12.5px; color: #334155; margin: 4px 0 8px; }
+  .pv-btn { border: 1px solid #cbd5e1; background: #fff; color: #334155; font-size: 12px; padding: 4px 14px; border-radius: 8px; cursor: pointer; }
+  .pv-btn:hover { border-color: var(--link); color: var(--link); }
+  .pv-more { margin-left: 8px; }
+  /* 预览区 */
+  .pv { margin-top: 10px; border-top: 1px dashed var(--border); padding-top: 10px; display: none; }
+  .pv.open { display: block; }
+  .pv-item { background: #f8fafc; border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; margin-bottom: 8px; font-size: 12.5px; }
+  .pv-item .turn { margin: 3px 0; }
+  .pv-item .turn .who { font-family: "SF Mono", Menlo, monospace; font-size: 10.5px; font-weight: 600; margin-right: 6px; }
+  .pv-item .turn.u .who { color: var(--link); }
+  .pv-item .turn.a .who { color: #059669; }
+  .pv-item .turn.s .who { color: var(--warn, #b45309); }
+  .pv-item pre { white-space: pre-wrap; word-break: break-all; font-family: inherit; }
+  .pv-file-list { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  .pv-file-list td { border-bottom: 1px solid #f1f5f9; padding: 5px 8px; }
+  .pv-file-list td.sz { color: var(--muted); font-family: "SF Mono", Menlo, monospace; font-size: 11px; white-space: nowrap; }
+  .pv-file-list a { color: var(--link); text-decoration: none; cursor: pointer; }
+  .pv-file-list a:hover { text-decoration: underline; }
+  .pv-note { font-size: 11.5px; color: var(--muted); margin-bottom: 6px; }
+  .pv pre.raw { background: #0f172a; color: #e2e8f0; border-radius: 8px; padding: 12px 14px; font-size: 11.5px; font-family: "SF Mono", Menlo, monospace; overflow: auto; max-height: 420px; white-space: pre-wrap; word-break: break-all; }
+  .pv-back { font-size: 12px; color: var(--link); cursor: pointer; margin-bottom: 8px; display: inline-block; }
+  .empty { color: var(--muted); font-size: 13px; padding: 20px 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <a class="back" href="index.html">← 返回指挥台</a>
+  <h1>数据档案</h1>
+  <p class="subtitle">工程用到的<b>每一份料</b>：来源、类型、规模，点开即看真实样本。注册表硬编码在 <code>serve.py</code>，预览走 <code>/api/data/preview</code> 白名单端点。</p>
+  <div class="stat-row" id="stats"></div>
+  <div class="gl-tabs" id="tabs"></div>
+  <div id="panes"></div>
+</div>
+<script>
+const FMT_LABEL = { jsonl: 'JSONL', dir: '目录', dir2: '对照', txt: 'TXT', report: 'JSON' };
+const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+let GROUPS = [];   // [{name, ids:[ds]}]
+let DATA = [];     // id -> ds
+
+function convHtml(conv) {
+  // minimind conversations 结构：user/assistant/system 轮次气泡
+  return (conv.conversations || []).map(t => {
+    const role = t.role === 'user' ? 'u' : t.role === 'assistant' ? 'a' : 's';
+    const who = t.role === 'user' ? '问' : t.role === 'assistant' ? '答' : t.role;
+    return `<div class="turn ${role}"><span class="who">${who}</span>${esc(t.content)}</div>`;
+  }).join('');
+}
+function itemHtml(obj, i) {
+  if (obj && obj.conversations) return `<div class="pv-item"><div class="pv-note">#${i}</div>${convHtml(obj)}</div>`;
+  return `<div class="pv-item"><pre>${esc(JSON.stringify(obj, null, 1))}</pre></div>`;
+}
+
+function renderStats(ds) {
+  const n = ds.length;
+  const withCnt = ds.filter(d => d.live_count);
+  const total = withCnt.reduce((s, d) => s + (d.live_count || 0), 0);
+  const dirs = ds.filter(d => d.kind === 'dir').length;
+  document.getElementById('stats').innerHTML =
+    `<div class="stat"><div class="k">注册数据集</div><div class="v">${n}</div></div>` +
+    `<div class="stat"><div class="k">训练/评测样本总量</div><div class="v">${(total / 10000).toFixed(1)}万</div></div>` +
+    `<div class="stat"><div class="k">原始语料目录</div><div class="v">${dirs} 个</div></div>`;
+}
+
+function renderTabs(groups) {
+  const tabs = document.getElementById('tabs');
+  const panes = document.getElementById('panes');
+  groups.forEach((g, gi) => {
+    const b = document.createElement('button');
+    b.textContent = `${g.name} · ${g.items.length}`;
+    b.onclick = () => {
+      tabs.querySelectorAll('button').forEach(x => x.classList.remove('active'));
+      b.classList.add('active');
+      panes.querySelectorAll('.gl-pane').forEach(x => x.classList.remove('active'));
+      panes.children[gi].classList.add('active');
+    };
+    tabs.appendChild(b);
+    const pane = document.createElement('div');
+    pane.className = 'gl-pane' + (gi === 0 ? ' active' : '');
+    pane.innerHTML = g.items.map(cardHtml).join('') || '<div class="empty">（空）</div>';
+    panes.appendChild(pane);
+  });
+  tabs.children[0].classList.add('active');
+}
+
+function cardHtml(d) {
+  const cnt = d.live_count != null ? `${Number(d.live_count).toLocaleString()} 条` : d.size;
+  return `<div class="ds-card" id="ds-${d.id}">
+    <h3>${esc(d.name)} <span class="fmt">${FMT_LABEL[d.kind] || d.kind}</span><span class="cnt">${cnt}${d.size && d.live_count != null ? ' · ' + d.size : ''}${d.exists === false ? ' · ⚠ 文件缺失' : ''}</span></h3>
+    <div class="ds-meta">来源：<b>${esc(d.source)}</b></div>
+    <div class="ds-use">${esc(d.use)}</div>
+    <button class="pv-btn" onclick="togglePv('${d.id}')">展开预览</button>
+    <div class="pv" id="pv-${d.id}"></div>
+  </div>`;
+}
+
+async function togglePv(id) {
+  const pv = document.getElementById('pv-' + id);
+  const btn = document.querySelector(`#ds-${id} .pv-btn`);
+  if (pv.classList.contains('open')) { pv.classList.remove('open'); btn.textContent = '展开预览'; return; }
+  pv.classList.add('open'); btn.textContent = '收起';
+  if (!pv.dataset.loaded) { pv.dataset.loaded = '1'; pvSkip[id] = 0; await loadPv(id); }
+}
+const pvSkip = {};
+
+async function loadPv(id, more = false) {
+  const pv = document.getElementById('pv-' + id);
+  const ds = DATA.find(d => d.id === id);
+  const q = new URLSearchParams({ id });
+  if (ds.kind === 'jsonl') q.set('skip', pvSkip[id]); q.set('n', 5);
+  const r = await (await fetch('/api/data/preview?' + q)).json();
+  if (r.error) { pv.innerHTML = `<div class="empty">${esc(r.error)}</div>`; return; }
+
+  if (r.kind === 'jsonl') {
+    const start = r.skip;
+    let h = r.items.map((o, i) => itemHtml(o, start + i + 1)).join('');
+    const done = start + r.items.length >= r.total;
+    h += done
+      ? `<div class="pv-note">已到底 · 共 ${Number(r.total).toLocaleString()} 条</div>`
+      : `<button class="pv-btn pv-more" onclick="pvSkip['${id}']+=5;loadPv('${id}',true)">再看 5 条（已看 ${start + r.items.length}/${Number(r.total).toLocaleString()}）</button>`;
+    if (more) { pv.querySelector('.pv-more')?.remove(); pv.querySelector('.pv-note')?.remove(); pv.insertAdjacentHTML('beforeend', h); }
+    else pv.innerHTML = h;
+  } else if (r.kind === 'dir') {
+    pv.innerHTML = dirListHtml(id, r);
+  } else if (r.kind === 'dir2') {
+    pv.innerHTML = r.files.map(f =>
+      `<div class="pv-note"><b>${esc(f.name)}</b> · ${Number(f.count || 0).toLocaleString()} 条 · 前 2 条：</div>` +
+      (f.rows || []).map((o, i) => itemHtml(o, i + 1)).join('')).join('<hr style="border:none;border-top:1px dashed var(--border);margin:6px 0">');
+  } else {
+    pv.innerHTML = `<div class="pv-note">${esc(r.name)}${r.note ? ' · ' + esc(r.note) : ''}</div><pre class="raw">${esc(r.text)}</pre>`;
+  }
+}
+
+function dirListHtml(id, r) {
+  let h = `<div class="pv-note">共 ${r.total} 个文件 · 本页 ${r.files.length} 个，点文件名看内容：</div><table class="pv-file-list">`;
+  h += r.files.map((f, i) =>
+    `<tr><td><a onclick="viewFile('${id}','${esc(f.name)}')">${esc(f.name)}</a></td><td class="sz">${esc(f.size)}</td></tr>`).join('');
+  const end = r.skip + r.files.length;
+  h += `</table>`;
+  if (end < r.total) h += `<button class="pv-btn pv-more" onclick="pvSkip['${id}']+=5;loadPv('${id}',true)">下 5 个（${end}/${r.total}）</button>`;
+  return h;
+}
+
+async function viewFile(id, name) {
+  const pv = document.getElementById('pv-' + id);
+  const q = new URLSearchParams({ id, file: name });
+  const r = await (await fetch('/api/data/preview?' + q)).json();
+  if (r.error) { pv.innerHTML = `<div class="empty">${esc(r.error)}</div>`; return; }
+  pv.innerHTML = `<a class="pv-back" onclick="pvSkip['${id}']=0;loadPv('${id}')">← 返回文件列表</a>` +
+    `<div class="pv-note">${esc(r.name)}${r.note ? ' · ' + esc(r.note) : ''}</div><pre class="raw">${esc(r.text)}</pre>`;
+}
+
+(async function init() {
+  const d = await (await fetch('/api/data/list')).json();
+  DATA = d.datasets;
+  renderStats(DATA);
+  const order = [];
+  DATA.forEach(x => { if (!order.includes(x.group)) order.push(x.group); });
+  GROUPS = order.map(name => ({ name, items: DATA.filter(x => x.group === name) }));
+  renderTabs(GROUPS);
+})();
+</script>
+</body>
+</html>

@@ -27,6 +27,98 @@ NOTES = os.path.join(ROOT, "lab_notes.md")
 LOG_DIR = os.path.join(ROOT, "logs")
 
 NANOGPT = os.path.expanduser("~/Projects/nanogpt")
+MLXLAB = os.path.expanduser("~/Projects/mlx-lab")
+DATA_DIR_ = os.path.join(ROOT, "data")          # experiments/data —— Airbnb 三层语料库
+
+# ── 数据档案注册表（data.html）：白名单 + 人工注释。count=int 为定稿写死，None=实时数 ──
+DATASETS = [
+    # 教材 · 预训练
+    {"id": "shakespeare", "group": "教材 · 预训练", "name": "Shakespeare 字符级", "kind": "dir",
+     "path": os.path.join(NANOGPT, "data/shakespeare_char"),
+     "source": "Karpathy nanoGPT 官方入门数据", "use": "nanoGPT 复现教材：1MB 莎士比亚全集，65 字符词表「字母接龙」。10.65M 参数模型就是它喂出来的"},
+     {"id": "tangshi", "group": "教材 · 预训练", "name": "唐诗字符级", "kind": "dir",
+     "path": os.path.join(NANOGPT, "data/tangshi_char"),
+     "source": "自备唐诗语料（24.5k tokens）", "use": "小语料过拟合标本：val 从 step 500 起一路恶化——「val 最优点在极早期」的实验证据"},
+    {"id": "quantangshi", "group": "教材 · 预训练", "name": "全唐诗字符级", "kind": "dir",
+     "path": os.path.join(NANOGPT, "data/quantangshi_char"),
+     "source": "自备全唐诗语料", "use": "大词表 loss 尺度实验：MPS bf16 中段必炸的五轮复现实证，最终 fp32 定稿"},
+    {"id": "mm_pretrain", "group": "教材 · 预训练", "name": "minimind 预训练集", "kind": "jsonl",
+     "path": "~/Projects/minimind/dataset/pretrain_t2t_mini.jsonl", "count": 1270238,
+     "source": "minimind 官方小规格语料", "use": "mini 底模教材：对话式短文本，学「下一个 token」的通用语言规律"},
+    # 习题 · SFT
+    {"id": "mm_sft_mini", "group": "习题 · SFT", "name": "minimind SFT 集（mini）", "kind": "jsonl",
+     "path": "~/Projects/minimind/dataset/sft_t2t_mini.jsonl", "count": 905718,
+     "source": "minimind 官方小规格指令数据", "use": "从「会接龙」到「会对话」的习题册"},
+    {"id": "mm_sft_50k", "group": "习题 · SFT", "name": "minimind SFT 集（50k）", "kind": "jsonl",
+     "path": "~/Projects/minimind/dataset/sft_50k.jsonl", "count": 50000,
+     "source": "minimind 官方中规格指令数据", "use": "更大规格对照——数据量翻倍对 30M 小模型的边际收益实验"},
+    {"id": "help_sft", "group": "习题 · SFT", "name": "Airbnb 帮助中心 QA", "kind": "jsonl",
+     "path": os.path.join(DATA_DIR_, "airbnb_help/sft_qa.jsonl"),
+     "source": "990 篇帮助文章 → distill_qa.py 蒸馏", "use": "「知识注入」主数据：把产品知识蒸成问答对（policy LoRA 的原料）"},
+    {"id": "help_sft_ica", "group": "习题 · SFT", "name": "ICA 改写版 QA", "kind": "jsonl",
+     "path": os.path.join(DATA_DIR_, "airbnb_help/sft_qa_ica.jsonl"),
+     "source": "977 篇 ICA 改写文章 → 同管线蒸馏", "use": "知识表征对照实验：同一批 QA 换 ICA 表征重蒸，对照知识在参数里还是在表征里"},
+    {"id": "tech_sft", "group": "习题 · SFT", "name": "Airbnb 工程博客 QA", "kind": "jsonl",
+     "path": os.path.join(DATA_DIR_, "airbnb_tech/sft_qa.jsonl"),
+     "source": "50 篇 Airbnb 技术博客 → 蒸馏", "use": "工程语调与领域词注入（embedding 检索演示也用它的领域词做暗号）"},
+    {"id": "x_sft", "group": "习题 · SFT", "name": "Airbnb X 客服对话 SFT", "kind": "jsonl",
+     "path": os.path.join(DATA_DIR_, "airbnb_x/sft_x.jsonl"),
+     "source": "X 平台客服对话 → 清洗 → 改写", "use": "真实客服语调数据：510 条对话蒸成 SFT，学「怎么说话」而不是「说什么」"},
+    # 对齐 · DPO / LoRA 专项
+    {"id": "mm_dpo", "group": "对齐 · DPO/LoRA", "name": "minimind DPO 集", "kind": "jsonl",
+     "path": "~/Projects/minimind/dataset/dpo.jsonl", "count": 100,
+     "source": "minimind 官方偏好数据", "use": "DPO 直通管线最小验证（chosen/rejected 成对）"},
+    {"id": "dpo_airbnb_cs", "group": "对齐 · DPO/LoRA", "name": "客服安抚 DPO 对", "kind": "jsonl",
+     "path": "~/Projects/minimind/dataset/dpo_airbnb_cs.jsonl", "count": 510,
+     "source": "X 客服对话 → build_dpo_cs.py 构造", "use": "安抚型 LoRA 的偏好对：chosen=共情前置回答，rejected=冷冰冰正确回答"},
+    {"id": "lora_policy", "group": "对齐 · DPO/LoRA", "name": "政策知识 LoRA 集", "kind": "jsonl",
+     "path": "~/Projects/minimind/dataset/lora_airbnb_policy.jsonl", "count": 5349,
+     "source": "帮助中心 QA 分层筛选", "use": "六候选之一：政策问答主力（4B 检索矩阵里 rank8 LoRA 的训练集）"},
+    {"id": "lora_empathy", "group": "对齐 · DPO/LoRA", "name": "安抚话术 LoRA 集", "kind": "jsonl",
+     "path": "~/Projects/minimind/dataset/lora_airbnb_empathy.jsonl", "count": 510,
+     "source": "DPO 对去 rejected 侧展开", "use": "六候选之一：共情语气微调（MLX 四 adapter 之一）"},
+    {"id": "lora_refund", "group": "对齐 · DPO/LoRA", "name": "退款场景 LoRA 集", "kind": "jsonl",
+     "path": "~/Projects/minimind/dataset/lora_airbnb_refund.jsonl", "count": 835,
+     "source": "退款相关帮助文章定向蒸馏", "use": "六候选之一：高频场景专项——验证「窄数据窄场景」的性价比"},
+    {"id": "lora_identity", "group": "对齐 · DPO/LoRA", "name": "身份认知 LoRA 集", "kind": "jsonl",
+     "path": "~/Projects/minimind/dataset/lora_identity.jsonl", "count": 50,
+     "source": "minimind 官方身份数据", "use": "六候选之一：「你是谁」——50 条就够改身份，LoRA 容量天花板的另一面实证"},
+    {"id": "x_guardrail", "group": "对齐 · DPO/LoRA", "name": "拒答护栏 LoRA 集", "kind": "jsonl",
+     "path": os.path.join(DATA_DIR_, "airbnb_x/sft_guardrail.jsonl"),
+     "source": "X 对话 → build_guardrail.py 构造", "use": "六候选之一：guardrail——越界请求的拒答样本（编排路由器安全层）"},
+    # 原始语料
+    {"id": "help_raw", "group": "原始语料", "name": "帮助中心原文（990 篇）", "kind": "dir",
+     "path": os.path.join(DATA_DIR_, "airbnb_help/raw"),
+     "source": "Airbnb 帮助中心抓取（fetch_help.py）", "use": "三层语料库第一层的原料；也是 RAG 向量库的本体——kb 就是这批 md"},
+    {"id": "help_raw_ica", "group": "原始语料", "name": "ICA 改写原文（977 篇）", "kind": "dir",
+     "path": os.path.join(DATA_DIR_, "airbnb_help/raw_ica"),
+     "source": "ica_transform.py 逐篇改写", "use": "知识表征实验的对照组：同一知识换一种写法，检索命中率与训练效果的差异来源"},
+    {"id": "x_pages", "group": "原始语料", "name": "X 抓取页（30 页）", "kind": "dir",
+     "path": os.path.join(DATA_DIR_, "airbnb_x/raw_pages"),
+     "source": "fetch_x_dialogs.py 抓取", "use": "客服对话的原始落盘——清洗前留档，出错可回溯"},
+    {"id": "x_dialogs", "group": "原始语料", "name": "客服对话（原始/清洗）", "kind": "dir2",
+     "paths": [os.path.join(DATA_DIR_, "airbnb_x/dialogs_raw.jsonl"), os.path.join(DATA_DIR_, "airbnb_x/dialogs_clean.jsonl")],
+     "source": "raw_pages → clean_dialogs.py", "use": "510 条真实客服对话：清洗前后对照（数据清洗管线的第一手标本）"},
+    {"id": "tech_raw", "group": "原始语料", "name": "工程博客原文（50 篇）", "kind": "dir",
+     "path": os.path.join(DATA_DIR_, "airbnb_tech/raw"),
+     "source": "Airbnb engineering blog 抓取", "use": "面试叙事弹药原库：EBR 检索/评测驱动开发等文章都在这里"},
+    {"id": "jobs_raw", "group": "原始语料", "name": "JD 原文（201 个）", "kind": "dir",
+     "path": os.path.join(DATA_DIR_, "airbnb_jobs/raw"),
+     "source": "Airbnb careers 抓取（fetch_jobs.py）", "use": "JD 词频分析原料——「MLE 岗到底要什么」的证据链"},
+    {"id": "ica_paper", "group": "原始语料", "name": "ICA 论文文本", "kind": "txt",
+     "path": os.path.join(DATA_DIR_, "airbnb_papers/ica_paper.txt"),
+     "source": "论文 PDF → 文本", "use": "ICA 知识表征实验的理论依据"},
+    # 评测档案
+    {"id": "retrieval_bench", "group": "评测档案", "name": "检索命中评测（30 题）", "kind": "report",
+     "path": os.path.join(MLXLAB, "retrieval_bench.json"),
+     "source": "自建评测集：30 个真实用户问题", "use": "「规模×检索质量」矩阵的检索侧——每题的命中标题与命中层全记录"},
+    {"id": "vec_bench", "group": "评测档案", "name": "RAG 答题评测（30 题）", "kind": "report",
+     "path": os.path.join(MLXLAB, "vec_bench.json"),
+     "source": "同 30 题 × 向量检索管线", "use": "矩阵的答题侧：flat/rag 各配置的 judge 分与逐题明细"},
+    {"id": "eval_report", "group": "评测档案", "name": "minimind 四版对照评测", "kind": "report",
+     "path": "~/Projects/minimind/out/eval_report.json",
+     "source": "eval_compare.py 产出", "use": "四版模型同题对照：基座/SFT/LoRA/DPO 的 3 问回答全记录"},
+]
 
 # whitelisted jobs: key -> argv + cwd  (no user input ever reaches the shell)
 JOBS = {
@@ -165,6 +257,188 @@ def stage_status(pg):
     ]
 
 
+# ── 数据档案：条数缓存（进程内；文件定稿不变，首刷后免费） ──
+_count_cache = {}
+_TRUNC = 600          # jsonl 单条 content 截断长度
+_FILE_TRUNC = 9000    # 目录单文件 / report 预览截断
+
+
+def _resolve(ds):
+    """注册表 path 展开为绝对路径，并做目录围栏校验"""
+    p = os.path.expanduser(ds["path"])
+    fence = os.path.expanduser("~") + os.sep
+    return p if os.path.abspath(p).startswith(fence) else None
+
+
+def _count_jsonl(path):
+    if path in _count_cache:
+        return _count_cache[path]
+    n = 0
+    try:
+        with open(path, "rb") as f:
+            for _ in f:
+                n += 1
+    except OSError:
+        return None
+    _count_cache[path] = n
+    return n
+
+
+def _fmt_size(nbytes):
+    for unit in ("B", "KB", "MB", "GB"):
+        if nbytes < 1024 or unit == "GB":
+            return f"{nbytes:.1f}{unit}" if unit != "B" else f"{nbytes}B"
+        nbytes /= 1024
+
+
+def _dir_stat(path):
+    """目录条目数与总字节（一层，跳过隐藏/缓存）"""
+    nf, nb = 0, 0
+    try:
+        for name in os.listdir(path):
+            if name.startswith(".") or name == "__pycache__":
+                continue
+            fp = os.path.join(path, name)
+            if os.path.isfile(fp):
+                nf += 1
+                nb += os.path.getsize(fp)
+    except OSError:
+        pass
+    return nf, nb
+
+
+def data_list():
+    """全部数据集元信息：条数/大小实时统计（大集写死的除外）"""
+    out = []
+    for ds in DATASETS:
+        item = dict(ds)
+        item.pop("paths", None)
+        p = _resolve(ds) if ds["kind"] != "dir2" else os.path.expanduser(ds["paths"][0])
+        item["exists"] = bool(p) and (
+            os.path.isdir(p) if ds["kind"] == "dir"
+            else os.path.isfile(os.path.abspath(p)))
+        item["size"] = ""
+        item["live_count"] = None
+        if item["exists"]:
+            if ds["kind"] == "jsonl":
+                item["size"] = _fmt_size(os.path.getsize(p))
+                item["live_count"] = ds.get("count") or _count_jsonl(p)
+            elif ds["kind"] == "dir":
+                nf, nb = _dir_stat(p)
+                item["size"] = f"{nf} 个文件 · {_fmt_size(nb)}"
+            elif ds["kind"] == "dir2":
+                sizes = [os.path.getsize(q) for q in ds["paths"] if os.path.isfile(os.path.expanduser(q))]
+                item["size"] = f"{len(ds['paths'])} 个文件 · {_fmt_size(sum(sizes))}"
+                item["live_count"] = ds.get("count") or _count_jsonl(os.path.expanduser(ds["paths"][0]))
+            else:
+                item["size"] = _fmt_size(os.path.getsize(p))
+        out.append(item)
+    return out
+
+
+def data_preview(ds, skip=0, n=5, file=None):
+    """按 kind 分流预览。返回 dict 供前端渲染"""
+    kind = ds["kind"]
+    if kind == "dir2":
+        p = None   # 双文件对照走各自 paths，不共用 path
+    else:
+        p = _resolve(ds)
+        if not p:
+            return {"error": "path missing"}
+    if kind == "jsonl":
+        p = os.path.abspath(p)
+        items, i, total = [], 0, _count_jsonl(p) or 0
+        with open(p, "rb") as f:
+            for line in f:
+                if i >= skip and len(items) < n:
+                    try:
+                        obj = json.loads(line)
+                        _truncate_obj(obj, _TRUNC)
+                        items.append(obj)
+                    except json.JSONDecodeError:
+                        items.append({"raw": line.decode(errors="replace")[:_TRUNC]})
+                i += 1
+                if i >= skip + n:
+                    break
+        return {"kind": kind, "skip": skip, "items": items, "total": total}
+    if kind in ("dir", "dir2"):
+        if kind == "dir2":
+            # 双文件对照：两份各取前 2 条
+            out = {"kind": "dir2", "files": []}
+            for q in ds["paths"]:
+                q = os.path.abspath(os.path.expanduser(q))
+                rows = []
+                try:
+                    with open(q, "rb") as f:
+                        for j, line in enumerate(f):
+                            if j >= 2:
+                                break
+                            obj = json.loads(line)
+                            _truncate_obj(obj, _TRUNC)
+                            rows.append(obj)
+                except (OSError, json.JSONDecodeError, ValueError):
+                    pass
+                out["files"].append({"name": os.path.basename(q), "rows": rows,
+                                     "count": _count_jsonl(q)})
+            return out
+        # 目录：文件列表（可带 ?file= 看单文件）
+        if file:
+            fp = os.path.normpath(os.path.join(p, file))
+            if not fp.startswith(os.path.abspath(p) + os.sep) or not os.path.isfile(fp):
+                return {"error": "bad file"}
+            ext = fp.rsplit(".", 1)[-1]
+            if ext == "pkl":
+                return {"kind": "file", "name": file, "note": "二进制 pickle（词表映射），不预览内容", "text": ""}
+            if ext in ("bin",):
+                with open(fp, "rb") as f:
+                    head = f.read(64)
+                sizeb = os.path.getsize(fp)
+                return {"kind": "file", "name": file,
+                        "note": f"二进制 token 流（uint16），大小 {_fmt_size(sizeb)}；hex 头：{head[:16].hex()}",
+                        "text": ""}
+            with open(fp, "rb") as f:
+                text = f.read(_FILE_TRUNC).decode(errors="replace")
+            if os.path.getsize(fp) > _FILE_TRUNC:
+                text += f"\n…（截断，共 {_fmt_size(os.path.getsize(fp))}）"
+            return {"kind": "file", "name": file, "text": text}
+        names = sorted(fn for fn in os.listdir(p)
+                       if not fn.startswith(".") and fn != "__pycache__")
+        total = len(names)
+        files = [{"name": nm, "size": _fmt_size(os.path.getsize(os.path.join(p, nm)))}
+                 for nm in names[skip:skip + n]]
+        return {"kind": "dir", "skip": skip, "files": files, "total": total}
+    # txt / report：文本或 pretty json 截断
+    p = os.path.abspath(p)
+    try:
+        with open(p, "rb") as f:
+            raw = f.read(_FILE_TRUNC * 2)
+    except OSError:
+        return {"error": "not found"}
+    if kind == "report":
+        try:
+            text = json.dumps(json.loads(raw.decode(errors="replace")), ensure_ascii=False, indent=1)
+        except (ValueError, json.JSONDecodeError):
+            text = raw.decode(errors="replace")
+    else:
+        text = raw.decode(errors="replace")
+    if len(raw) > _FILE_TRUNC:
+        text = text[:_FILE_TRUNC] + f"\n…（截断，文件共 {_fmt_size(os.path.getsize(p))}）"
+    return {"kind": kind, "name": os.path.basename(p), "text": text}
+
+
+def _truncate_obj(obj, limit):
+    """就地截断长字符串字段，防止单条 1MB 炸页面"""
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            if isinstance(v, str) and len(v) > limit:
+                obj[k] = v[:limit] + f"…（截 {len(v)} 字）"
+            else:
+                _truncate_obj(v, limit)
+    elif isinstance(obj, list):
+        for v in obj:
+            _truncate_obj(v, limit)
+
+
 def run_job(key):
     """Run a whitelisted job in a background thread, collecting stdout tail."""
     spec = JOBS[key]
@@ -285,6 +559,22 @@ class Handler(BaseHTTPRequestHandler):
                 self._json({"error": "unknown key"}, 404)
                 return
             self._json({"tail": tail_file(spec["logfile"], 25)})
+        elif path == "/api/data/list":
+            self._json({"datasets": data_list()})
+        elif path == "/api/data/preview":
+            qs = dict(p.split("=", 1) for p in self.path.split("?")[1].split("&") if "=" in p)
+            from urllib.parse import unquote
+            ds = next((d for d in DATASETS if d["id"] == qs.get("id")), None)
+            if not ds:
+                self._json({"error": "unknown id"}, 404)
+                return
+            try:
+                skip = max(0, int(qs.get("skip", "0")))
+                n = min(20, max(1, int(qs.get("n", "5"))))
+            except ValueError:
+                skip, n = 0, 5
+            self._json(data_preview(ds, skip=skip, n=n,
+                                    file=unquote(qs.get("file", "")) or None))
         elif path == "/healthz":
             self._json({"ok": True})
         else:
