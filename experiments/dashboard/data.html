@@ -162,7 +162,8 @@ async function loadPv(id, more = false) {
   const pv = document.getElementById('pv-' + id);
   const ds = DATA.find(d => d.id === id);
   const q = new URLSearchParams({ id });
-  if (ds.kind === 'jsonl') q.set('skip', pvSkip[id]); q.set('n', 5);
+  q.set('skip', pvSkip[id] || 0);
+  q.set('n', ds.kind === 'jsonl' ? 5 : 999);   // 目录类一次全列（几十上百个文件也不过几十 KB）
   const r = await (await fetch('/api/data/preview?' + q)).json();
   if (r.error) { pv.innerHTML = `<div class="empty">${esc(r.error)}</div>`; return; }
 
@@ -187,12 +188,11 @@ async function loadPv(id, more = false) {
 }
 
 function dirListHtml(id, r) {
-  let h = `<div class="pv-note">共 ${r.total} 个文件 · 本页 ${r.files.length} 个，点文件名看内容：</div><table class="pv-file-list">`;
-  h += r.files.map((f, i) =>
+  // 目录类一次全列，不分页
+  let h = `<div class="pv-note">共 ${r.total} 个文件，点文件名看内容：</div><table class="pv-file-list">`;
+  h += r.files.map(f =>
     `<tr><td><a onclick="viewFile('${id}','${esc(f.name)}')">${esc(f.name)}</a></td><td class="sz">${esc(f.size)}</td></tr>`).join('');
-  const end = r.skip + r.files.length;
   h += `</table>`;
-  if (end < r.total) h += `<button class="pv-btn pv-more" onclick="pvSkip['${id}']+=5;loadPv('${id}',true)">下 5 个（${end}/${r.total}）</button>`;
   return h;
 }
 

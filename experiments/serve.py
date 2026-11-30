@@ -570,7 +570,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             try:
                 skip = max(0, int(qs.get("skip", "0")))
-                n = min(20, max(1, int(qs.get("n", "5"))))
+                n = min(999, max(1, int(qs.get("n", "5"))))
             except ValueError:
                 skip, n = 0, 5
             self._json(data_preview(ds, skip=skip, n=n,
