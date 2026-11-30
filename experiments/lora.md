@@ -106,3 +106,10 @@
 - [x] ICA-RAG 对比编排器 policy 路由（检索 vs 权重的准确率对照，可量化）——**口径已钉死**：30 题逐题跑 classify 全部落 policy（guardrail/empathy 正则零命中），编排器在知识考卷上退化为 policy 直答，quiz flat 赛道就是编排器口径的端到端行为；量化答案 = flat 0.60 vs rag 1.27（hybrid top4）
 - [x] rag 残余 zero（top4 向量 27% 未命中+读偏）：**hybrid 检索（向量+BM25 RRF 融合）收官（2026-11-30 深夜）**——bench_hybrid.py：命中率 top4 73%→**83%**、top6 80%→**87%**（头部 top2 67% 不受损）；quiz_hybrid.py 同卷重考：**rag 1.27 全线新高**（超向量 top6 的 1.23 且窗口更省），zero 5→4 题。检索漏网的 zero 题全是「变更/异常场景」类（照片不符退全款/身份变更/银行卡注销），BM25 按字面词捞到向量漏掉的文章——两路互补，RRF 无需调参白捡 10 个点。单调曲线四点定稿：命中率 30%→47%→73%→83% ↔ rag 0.63→0.87→1.10→1.27。残余 zero 4 题判定为 KB 硬缺，检索修复到此为止
 - 报告：`hybrid_bench.json`（命中率）、`rag_vs_lora_report_4b_hybrid.json`（判分）；`bench_hybrid.py`/`quiz_hybrid.py` 在 ~/Projects/mlx-lab
+
+## 九、系列文章《上手 MLE》写作线（jerrybobai.github.io）
+
+- 篇 1《从零训个 30M 的小模型》：已发布（2026-11-30，commit `13b7952`，`src/content/blog/hands-on-mle-01.md`）——含三连败+DPO 全败+「你可能会问」三连（数据量/SFT 拖累/alpha）+对齐范式地基（预训练见过好坏≠偏向好）+手绘封面+turntable hairline 图标
+- 篇 2《换上真模型，把客服能力训齐》：已发布（2026-11-30，commit `b624562`，`src/content/blog/hands-on-mle-02.md`）——评测先行（考卷+judge 图解）+三 LoRA（政策/安抚/护栏）+ICA 反证 RAG+编排器+DPO 翻盘（53%→97%）。AI 参与口径按用户裁决如实：代码与调试 AI 闭环、人 owner+复盘；伪代码+天平图=复盘产物。SFT/LoRA/对齐三概念的两维度澄清在审稿问答中完成，未入文
+- [x] 篇 3《给微调与检索的争论算笔总账》：已发布（2026-11-30，commit `6a327d2`，`src/content/blog/hands-on-mle-03.md`）——4B 平手拆解（互有胜负抵消）+四行矩阵+单调曲线 SVG+RRF 图书员 SVG+乘积结论+4B DPO 对照表+系列收官表。hairline=cabinet。封面=算账机器人（左卡片摞+右档案柜+账本曲线）。**发布窗口纪律：三篇同 pubDate（2026-11-30）并列走字母序才保 1、2、3 顺序，隔天发会把列表搅成 3、1、2**。审稿问答沉淀：bge=嵌入模型管翻译文字成坐标，FAISS=检索库管海量坐标找近邻（非模型）；RRF=名次相加不管分数（k=60 平滑常数）；margin 两行对照表（0.6B +150→+310 / 4B +232.6→+422.7）。粗体 CommonMark 边界坑（标点+`**`+汉字破功）5 处修复，权威记录在 obsidian-format-rules 记忆
+- [x] 番外《三篇里的术语，一次说透》：已发布（2026-12-01，commit `6c14c01`，`src/content/blog/hands-on-mle-glossary.md`）——14 词条四件套（白话/登场故事/类比/常见误解）+9 张内联 SVG（三站地图/正交矩阵/LoRA 旁路/margin 天平/编排器路由/开闭卷双路/命中率联动/语义空间/RRF 数字例）+词条 term-card 圆角卡片（global.css）+速查表+正传入口列表链接。hairline=cabinet。封面=岔路口机器人（三路标+查地图册，IP 延续）。pubDate 2026-11-30 并列殿后（番外不上首页，发布窗口纪律延续）。**term-card 包裹技巧：markdown 里 `<div>`+空行包裹，内部 md 照常解析（CommonMark type-6 HTML block 行为）**。图解偏好已入全局记忆 tech-articles-prefer-diagrams（工程/概念文前置评估配图）
