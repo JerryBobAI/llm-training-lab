@@ -203,6 +203,8 @@ async function viewFile(id, name) {
   if (r.error) { pv.innerHTML = `<div class="empty">${esc(r.error)}</div>`; return; }
   pv.innerHTML = `<a class="pv-back" onclick="pvSkip['${id}']=0;loadPv('${id}')">← 返回文件列表</a>` +
     `<div class="pv-note">${esc(r.name)}${r.note ? ' · ' + esc(r.note) : ''}</div><pre class="raw">${esc(r.text)}</pre>`;
+  // 点完文件名把内容窗口滚到视口中央，保证 420px 高的滚动区完整可见
+  pv.querySelector('pre.raw')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 
 (async function init() {
