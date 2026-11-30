@@ -39,7 +39,7 @@
   .gl-pane.active { display: block; }
 
   /* 数据集卡 */
-  .ds-card { border: 1px solid var(--border); border-radius: 10px; padding: 15px 18px 13px; margin-bottom: 13px; background: #fff; }
+  .ds-card { border: 1px solid var(--border); border-radius: 10px; padding: 15px 18px 13px; margin-bottom: 13px; background: #fff; scroll-margin-top: 64px; }
   .ds-card h3 { font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .ds-card h3 .fmt { font-family: "SF Mono", Menlo, monospace; font-size: 10.5px; font-weight: 500; color: var(--link); background: #f0f9ff; border: 1px solid #bae6fd; border-radius: 6px; padding: 1px 8px; }
   .ds-card h3 .cnt { font-family: "SF Mono", Menlo, monospace; font-size: 11px; color: var(--muted); font-weight: 400; margin-left: auto; }
@@ -155,6 +155,8 @@ async function togglePv(id) {
   });
   pv.classList.add('open'); btn.textContent = '收起';
   if (!pv.dataset.loaded) { pv.dataset.loaded = '1'; pvSkip[id] = 0; await loadPv(id); }
+  // 长内容展开后从卡片开头看起（scroll-margin-top 避开 sticky tab 栏）
+  document.getElementById('ds-' + id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 const pvSkip = {};
 
