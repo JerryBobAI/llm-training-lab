@@ -20,9 +20,9 @@ from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PORT = 8790
-ROOT = os.path.dirname(os.path.abspath(__file__))            # ~/Projects/minimind/experiments
+ROOT = os.path.dirname(os.path.abspath(__file__))            # ~/Projects/llm-training-lab/experiments
 STATIC = os.path.join(ROOT, "dashboard")
-VENV_PY = os.path.expanduser("~/Projects/minimind/.venv/bin/python")
+VENV_PY = os.path.expanduser("~/Projects/llm-training-lab/.venv/bin/python")
 TRAIN_LOG = os.path.join(ROOT, "logs", "pretrain_run1.log")
 NOTES = os.path.join(ROOT, "lab_notes.md")
 LOG_DIR = os.path.join(ROOT, "logs")
@@ -44,14 +44,14 @@ DATASETS = [
      "path": os.path.join(NANOGPT, "data/quantangshi_char"),
      "source": "自备全唐诗语料", "use": "大词表 loss 尺度实验：MPS bf16 中段必炸的五轮复现实证，最终 fp32 定稿"},
     {"id": "mm_pretrain", "group": "教材 · 预训练", "name": "minimind 预训练集", "kind": "jsonl",
-     "path": "~/Projects/minimind/dataset/pretrain_t2t_mini.jsonl", "count": 1270238,
+     "path": "~/Projects/llm-training-lab/dataset/pretrain_t2t_mini.jsonl", "count": 1270238,
      "source": "minimind 官方小规格语料", "use": "mini 底模教材：对话式短文本，学「下一个 token」的通用语言规律"},
     # 习题 · SFT
     {"id": "mm_sft_mini", "group": "习题 · SFT", "name": "minimind SFT 集（mini）", "kind": "jsonl",
-     "path": "~/Projects/minimind/dataset/sft_t2t_mini.jsonl", "count": 905718,
+     "path": "~/Projects/llm-training-lab/dataset/sft_t2t_mini.jsonl", "count": 905718,
      "source": "minimind 官方小规格指令数据", "use": "从「会接龙」到「会对话」的习题册"},
     {"id": "mm_sft_50k", "group": "习题 · SFT", "name": "minimind SFT 集（50k）", "kind": "jsonl",
-     "path": "~/Projects/minimind/dataset/sft_50k.jsonl", "count": 50000,
+     "path": "~/Projects/llm-training-lab/dataset/sft_50k.jsonl", "count": 50000,
      "source": "minimind 官方中规格指令数据", "use": "更大规格对照——数据量翻倍对 30M 小模型的边际收益实验"},
     {"id": "help_sft", "group": "习题 · SFT", "name": "Airbnb 帮助中心 QA", "kind": "jsonl",
      "path": os.path.join(DATA_DIR_, "airbnb_help/sft_qa.jsonl"),
@@ -67,22 +67,22 @@ DATASETS = [
      "source": "X 平台客服对话 → 清洗 → 改写", "use": "真实客服语调数据：510 条对话蒸成 SFT，学「怎么说话」而不是「说什么」"},
     # 对齐 · DPO / LoRA 专项
     {"id": "mm_dpo", "group": "对齐 · DPO/LoRA", "name": "minimind DPO 集", "kind": "jsonl",
-     "path": "~/Projects/minimind/dataset/dpo.jsonl", "count": 100,
+     "path": "~/Projects/llm-training-lab/dataset/dpo.jsonl", "count": 100,
      "source": "minimind 官方偏好数据", "use": "DPO 直通管线最小验证（chosen/rejected 成对）"},
     {"id": "dpo_airbnb_cs", "group": "对齐 · DPO/LoRA", "name": "客服安抚 DPO 对", "kind": "jsonl",
-     "path": "~/Projects/minimind/dataset/dpo_airbnb_cs.jsonl", "count": 510,
+     "path": "~/Projects/llm-training-lab/dataset/dpo_airbnb_cs.jsonl", "count": 510,
      "source": "X 客服对话 → build_dpo_cs.py 构造", "use": "安抚型 LoRA 的偏好对：chosen=共情前置回答，rejected=冷冰冰正确回答"},
     {"id": "lora_policy", "group": "对齐 · DPO/LoRA", "name": "政策知识 LoRA 集", "kind": "jsonl",
-     "path": "~/Projects/minimind/dataset/lora_airbnb_policy.jsonl", "count": 5349,
+     "path": "~/Projects/llm-training-lab/dataset/lora_airbnb_policy.jsonl", "count": 5349,
      "source": "帮助中心 QA 分层筛选", "use": "六候选之一：政策问答主力（4B 检索矩阵里 rank8 LoRA 的训练集）"},
     {"id": "lora_empathy", "group": "对齐 · DPO/LoRA", "name": "安抚话术 LoRA 集", "kind": "jsonl",
-     "path": "~/Projects/minimind/dataset/lora_airbnb_empathy.jsonl", "count": 510,
+     "path": "~/Projects/llm-training-lab/dataset/lora_airbnb_empathy.jsonl", "count": 510,
      "source": "DPO 对去 rejected 侧展开", "use": "六候选之一：共情语气微调（MLX 四 adapter 之一）"},
     {"id": "lora_refund", "group": "对齐 · DPO/LoRA", "name": "退款场景 LoRA 集", "kind": "jsonl",
-     "path": "~/Projects/minimind/dataset/lora_airbnb_refund.jsonl", "count": 835,
+     "path": "~/Projects/llm-training-lab/dataset/lora_airbnb_refund.jsonl", "count": 835,
      "source": "退款相关帮助文章定向蒸馏", "use": "六候选之一：高频场景专项——验证「窄数据窄场景」的性价比"},
     {"id": "lora_identity", "group": "对齐 · DPO/LoRA", "name": "身份认知 LoRA 集", "kind": "jsonl",
-     "path": "~/Projects/minimind/dataset/lora_identity.jsonl", "count": 50,
+     "path": "~/Projects/llm-training-lab/dataset/lora_identity.jsonl", "count": 50,
      "source": "minimind 官方身份数据", "use": "六候选之一：「你是谁」——50 条就够改身份，LoRA 容量天花板的另一面实证"},
     {"id": "x_guardrail", "group": "对齐 · DPO/LoRA", "name": "拒答护栏 LoRA 集", "kind": "jsonl",
      "path": os.path.join(DATA_DIR_, "airbnb_x/sft_guardrail.jsonl"),
@@ -117,7 +117,7 @@ DATASETS = [
      "path": os.path.join(MLXLAB, "vec_bench.json"),
      "source": "同 30 题 × 向量检索管线", "use": "矩阵的答题侧：flat/rag 各配置的 judge 分与逐题明细"},
     {"id": "eval_report", "group": "评测档案", "name": "minimind 四版对照评测", "kind": "report",
-     "path": "~/Projects/minimind/out/eval_report.json",
+     "path": "~/Projects/llm-training-lab/out/eval_report.json",
      "source": "eval_compare.py 产出", "use": "四版模型同题对照：基座/SFT/LoRA/DPO 的 3 问回答全记录"},
 ]
 
@@ -210,7 +210,7 @@ def tail_file(path, n=15):
 
 def stage_status(pg):
     """minimind 六步流水线状态：done / running / queued + 详情文案，供流水线 SVG 动态渲染"""
-    out_dir = os.path.expanduser("~/Projects/minimind/out")
+    out_dir = os.path.expanduser("~/Projects/llm-training-lab/out")
 
     def has(f):
         return os.path.isfile(os.path.join(out_dir, f))

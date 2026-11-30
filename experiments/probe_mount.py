@@ -12,11 +12,11 @@ import sys
 import torch
 from transformers import AutoTokenizer
 
-sys.path.insert(0, "/Users/baoxiehao/Projects/minimind")
+sys.path.insert(0, "/Users/baoxiehao/Projects/llm-training-lab")
 from model.model_minimind import MiniMindConfig, MiniMindForCausalLM
 from model.model_lora import apply_lora, load_lora
 
-ROOT = "/Users/baoxiehao/Projects/minimind"
+ROOT = "/Users/baoxiehao/Projects/llm-training-lab"
 os.chdir(ROOT)
 DEV = "cpu"
 PROMPT = "你有什么特长？"
