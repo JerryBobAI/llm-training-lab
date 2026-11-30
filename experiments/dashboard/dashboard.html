@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>minimind 训练观察室</title>
+<script src="echarts.min.js"></script>
+<script src="data.js"></script>
+<style>
+  :root {
+    --bg: #ffffff; --card: #ffffff; --border: #e2e8f0; --text: #0f172a;
+    --muted: #64748b; --accent: #0f172a; --good: #0369a1; --warn: #b45309;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: var(--bg); color: var(--text); font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; line-height: 1.7; padding-bottom: 60px; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 24px 20px; }
+  h1 { font-size: 30px; font-weight: 700; letter-spacing: -0.02em; margin-bottom: 4px; }
+  .subtitle { color: var(--muted); font-size: 14px; margin-bottom: 24px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 20px 22px; margin-bottom: 20px; }
+  .card h2 { font-size: 19px; margin-bottom: 4px; display: flex; align-items: center; gap: 8px; }
+  .card h3 { font-size: 15px; color: var(--accent); margin: 14px 0 6px; }
+  .lead { color: var(--muted); font-size: 13.5px; margin-bottom: 14px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 300px; gap: 18px; align-items: stretch; }
+  @media (max-width: 900px) { .grid2 { grid-template-columns: 1fr; } }
+  .chart { height: 320px; }
+  .stat-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin-top: 8px; }
+  .stat { background: #f8fafc; border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; }
+  .stat .k { color: var(--muted); font-size: 12px; }
+  .stat .v { font-size: 22px; font-weight: 600; font-family: "SF Mono", Menlo, monospace; }
+  .stat .s { color: var(--muted); font-size: 12px; }
+  .tip { background: #f8fafc; border-left: 2px solid #cbd5e1; border-radius: 0 8px 8px 0; padding: 10px 14px; font-size: 13.5px; margin: 10px 0; }
+  .tip b { color: var(--accent); }
+  .warn-tip { border-left-color: var(--warn); }
+  .warn-tip b { color: var(--warn); }
+  .evo-card { background: #f8fafc; border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; margin-bottom: 12px; }
+  .evo-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+  .evo-src { font-size: 12px; color: var(--muted); }
+  .badge { display: inline-block; background: #fff; color: var(--muted); border: 1px solid var(--border); font-size: 11.5px; border-radius: 8px; padding: 1px 10px; margin-right: 6px; }
+  .badge.raw { background: #fbf5ee; color: #9a5b13; border-color: #e7d8c0; }
+  .evo-text { font-family: "SF Mono", Menlo, monospace; font-size: 13px; color: var(--text); word-break: break-all; }
+  .evo-text .noise { color: #b45309; }
+  .prompt-sel { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+  .prompt-sel button { background: #f7f9fc; color: var(--text); border: 1px solid var(--border); border-radius: 20px; padding: 6px 14px; cursor: pointer; font-size: 13px; }
+  .prompt-sel button.active { background: var(--text); border-color: var(--text); color: #fff; }
+  .glossary { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+  .g-item { background: #f8fafc; border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .g-item b { color: var(--accent); font-size: 14px; }
+  .g-item details { margin-top: 8px; }
+  .g-item summary { cursor: pointer; color: var(--accent); font-size: 12.5px; user-select: none; list-style: none; }
+  .g-item summary::-webkit-details-marker { display: none; }
+  .g-item summary::before { content: '▸'; display: inline-block; margin-right: 5px; transition: transform .15s; }
+  .g-item details[open] summary::before { transform: rotate(90deg); }
+  .g-item summary:hover { text-decoration: underline; }
+  .g-detail { margin-top: 8px; font-size: 12.5px; border-top: 1px dashed var(--border); padding-top: 8px; }
+  .g-detail p { margin: 6px 0; }
+  .g-detail b { color: var(--accent); }
+  .g-detail i { color: var(--muted); }
+  .g-item .real { color: var(--good); font-size: 12px; }
+  .footer-tip { text-align: center; color: var(--muted); font-size: 12.5px; padding: 10px 0 0; }
+  code { background: #f1f5f9; padding: 1px 6px; border-radius: 4px; font-size: 12.5px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>minimind 训练观察室</h1>
+  <p class="subtitle">看着一个 30M 参数的模型从噪声学会说中文 · <span id="updated"></span> 更新 · 教学模式：每个图旁边都有"怎么看"</p>
+
+  <!-- 区块 1：进度概览 -->
+  <div class="card">
+    <h2>现在训练到哪了</h2>
+    <p class="lead">训练就是把 127 万条中文语料反复过模型：每 32 条算一步（step），每步之后模型都比你上一眼看到的它更聪明一点点。</p>
+    <div class="stat-row">
+      <div class="stat"><div class="k">训练进度</div><div class="v" id="s-progress">–</div><div class="s" id="s-progress-sub"></div></div>
+      <div class="stat"><div class="k">当前 loss</div><div class="v" id="s-loss">–</div><div class="s">模型猜下一个词的"离谱程度"，越低越聪明</div></div>
+      <div class="model-stat stat"><div class="k">学习率（lr）</div><div class="v" id="s-lr">–</div><div class="s">每步修正的步子大小</div></div>
+      <div class="stat"><div class="k">速度</div><div class="v" id="s-speed">–</div><div class="s">bf16 混合精度 · M5 Pro MPS</div></div>
+    </div>
+  </div>
+
+  <!-- 区块 2：loss 曲线 -->
+  <div class="card">
+    <h2>Loss 曲线 —— 训练的心电图</h2>
+    <div class="grid2">
+      <div>
+        <div id="loss-chart" class="chart"></div>
+        <div id="lr-chart" class="chart" style="height:200px"></div>
+      </div>
+      <div>
+        <h3>怎么看这张图</h3>
+        <div class="tip"><b>起点 ≈ 8.8</b> 意味着模型在 6400 个词里纯瞎猜（ln(6400)≈8.76）。第一眼先看起点对不对——起点不对说明训练有问题。</div>
+        <div class="tip"><b>先陡后缓</b> 是健康曲线：最该学的先学会（高频词、常见搭配），剩下的越来越精细。如果一直是斜线不下沉，说明没学会。</div>
+        <div class="tip"><b>毛刺</b> 是正常的：每批数据难度不同，loss 天然抖动。看趋势线，别看单点。</div>
+        <div class="tip warn-tip"><b>看什么算坏 · 真实案例</b>：我们第一轮用 fp16 跑，loss 降到 8 左右后在 step 2500 开始反常回升、冲到 13——训练炸了。原因：fp16 数值范围小，梯度溢出成 inf 污染了参数（专业工具 GradScaler 就是防这个的，但 MPS 上有 bug 用不了）。解法：换 <b>bf16</b>——指数位和 fp32 一样宽，从根上免疫溢出，这也是现代 LLM 训练默认 bf16 的原因。现在这条曲线就是 bf16 重启后的健康样子。</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 区块 3：进化史 -->
+  <div class="card">
+    <h2>进化史 —— 亲眼看模型学会说话</h2>
+    <p class="lead">同一句话，喂给训练不同阶段的模型。观察重点：噪声 → 复读机 → 通顺接龙 → （SFT 后）会回答问题。</p>
+    <div class="prompt-sel" id="prompt-sel"></div>
+    <div id="evo-list"></div>
+    <div class="tip" style="margin-top:12px"><b>为什么"请帮我写一首诗"它不理你？</b>预训练只教"接龙"不教"听指令"。要等 SFT 用对话数据教它"看到指令要回应"——这正是我们下一步要做的，也是预训练和微调的本质区别。</div>
+    <p class="footer-tip">快照每 30 分钟自动留档一次，重跑 <code>gen_dashboard_data.py</code> 后刷新本页即可看到新阶段。</p>
+  </div>
+
+  <!-- 区块 4：概念速查 -->
+  <div class="card">
+    <h2>术语速查 —— 每张卡可展开：怎么选 · 调大调小 · 论文依据</h2>
+    <div class="glossary">
+      <div class="g-item"><b>token / tokenizer</b><br>模型眼里的"字"。中文约 1.5 字符一个 token（实测），词表 6400 个。模型不认识字，只认识 token 编号。
+        <details><summary>怎么选 / 调大调小 / 论文依据</summary><div class="g-detail">
+          <p><b>怎么选</b>：词表大小是主要旋钮，跟模型规模配套。业界 3 万~25 万（GPT-2 约 5 万、Qwen 约 15 万），我们 6400。</p>
+          <p><b>调大门道</b>：词表大→常见词整词一盒、同样内容 token 更省、上下文装的字更多；代价是 embedding 参数暴涨、低频词学不透。<b>调小</b>→文本切得更碎、序列更长，注意力计算量按平方涨，最亏。</p>
+          <p><b>中英粒度对比</b>：英文 token 基本不超过一个单词——BPE 以空格为天然边界，"两个词合一盒"几乎不存在；但低频长词会被切碎（unbelievable → un+believ+able），高频词（the/of）整词一盒。中文是一字或二字词一盒。折算：英文 1 token≈1 个词（4~5 字母），中文 1 token≈0.75 个词——按"词"算两边密度相当，按字符算英文才显得粗（3.56 vs 1.5）。</p>
+          <p><b>论文</b>：BPE 起源 <i>Sennrich et al., 2016 (ACL)</i>——子词切分引入神经机器翻译；<i>GPT-2 (Radford et al., 2019)</i> 确立 byte-level BPE 现代默认；<i>Scaling Laws with Vocabulary (Tao et al., 2024)</i>——最优词表随算力增长，小模型配大词表是浪费。</p>
+        </div></details></div>
+      <div class="g-item"><b>参数（30M）</b><br>模型里的可调节旋钮总数，训练就是在拧这些旋钮。GPT-3 有 175B 个，我们这个小 5800 倍，但训练原理一模一样。
+        <details><summary>怎么选 / 调大调小 / 论文依据</summary><div class="g-detail">
+          <p><b>怎么选</b>：由时间预算倒推。Chinchilla 经验配比：1 参数配 20 token 训练量——30M×20=6 亿 token，我们 127 万条约 9 亿 token，跑 1 epoch 正好在配比附近，不浪费也不欠训。</p>
+          <p><b>调大门道</b>：参数翻倍→loss 能压得更低、学得动更复杂结构，但训练时间约翻倍。30M 的天花板是"语法通顺"，知识和推理要大模型才装得下。<b>调小</b>→省时间，但太小连语言规律都拟合不动。</p>
+          <p><b>论文</b>：<i>Scaling Laws for Neural Language Models (Kaplan et al., 2020, OpenAI)</i>——loss 随参数/数据/算力幂律下降，训前就能预算"多大模型能到多低"；<i>Training Compute-Optimal LLMs (Hoffmann et al., 2022, 即 Chinchilla)</i>——同算力下参数:数据按 1:20 配着涨最划算；<i>TinyStories (Eldan & Li, 2023)</i>——小模型+精心构造的数据也能出连贯故事。</p>
+        </div></details></div>
+      <div class="g-item"><b>loss（损失）</b><br>模型猜下一个词猜得有多离谱，对数尺度。8.8=瞎猜，3 以下开始像人话。训练的全部目标就是把它压下去。
+        <details><summary>怎么读 / 坏曲线诊断 / 论文依据</summary><div class="g-detail">
+          <p><b>怎么读</b>：loss 不是"调"的参数，是"读"的仪表。三个要点：①起点应对应 ln(词表)=ln 6400≈8.76，对不上说明初始化或数据有问题；②看趋势线不看单点毛刺；③验证集 loss 转头向上=过拟合警报。</p>
+          <p><b>坏曲线诊断表</b>：中途反升→lr 过大 / fp16 溢出（我们的事故 #1）/ 数据坏块；卡在高平台→模型容量不够或 lr 太小；剧烈震荡→batch 太小或 lr 太大。</p>
+          <p><b>论文</b>：<i>Scaling Laws (Kaplan et al., 2020)</i> 的核心发现就是 loss 可预测——按幂律外推能算出"再烧 10 倍算力大约降到多少"，用于判断值不值得继续训。</p>
+        </div></details></div>
+      <div class="g-item"><b>学习率 lr</b><br>每步修正的步子大小。太大→学过头震荡（loss 飞了），太小→学得慢。本项目 6e-4，warmup 爬升 + cosine 衰减。
+        <details><summary>怎么选 / 调大调小 / 论文依据</summary><div class="g-detail">
+          <p><b>怎么选</b>：预训练常用 1e-4~6e-4（小模型取大端，我们 6e-4）；微调小一个量级（1e-5~2e-5）。标配两件套：<b>warmup</b>——前几百步从 0 爬升，防止开局大步走崩；<b>cosine 衰减</b>——越学步子越小、越来越精细。</p>
+          <p><b>调大门道</b>：太大→loss 震荡甚至发散（梯度爆炸）；太小→学得慢还可能卡在差的地方。经验规律：<b>模型越大 batch 越大，lr 越小</b>——GPT-3 175B 只用 0.6e-4，比我们小 10 倍。</p>
+          <p><b>论文</b>：<i>Attention Is All You Need (Vaswani et al., 2017)</i> 提出 warmup 公式；<i>Adam (Kingma & Ba, 2015)</i> 默认优化器；GPT-3 (Brown et al., 2020) 附录超参表是"规模→lr 映射"的实证手册。</p>
+        </div></details></div>
+      <div class="g-item"><b>batch / 梯度累积</b><br>一次看 32 条、攒 8 次（共 256 条）再更新一次参数——类比攒一批 commit 一起 push。等效 batch 跟 3090 官方配方一致，保证对比公平。
+        <details><summary>怎么选 / 调大调小 / 论文依据</summary><div class="g-detail">
+          <p><b>怎么选</b>：先开到显存装得下的最大值，还不够就梯度累积凑——数学上完全等效（256 条的梯度 = 分 8 批算完再平均）。业界从几十条（小模型）到上百万 token（GPT-3 级）都有。</p>
+          <p><b>调大门道</b>：大→梯度估计更稳、GPU 利用率高；但存在<b>临界 batch size</b>，超过后继续加大收益递减甚至样本效率下降（同样 token 学得更差）。<b>调小</b>→梯度噪声大，loss 曲线毛刺重（配合 lr 要同调：batch 加倍，lr 也可适当加大）。</p>
+          <p><b>论文</b>：<i>An Empirical Model of Large-Batch Training (McCandlish et al., 2018, OpenAI)</i>——提出临界 batch size 概念及测量法；<i>Large Batch Training of Language Models (You et al., 2019)</i>——LAMB 优化器把 BERT 推上 3 万+ 大 batch；<i>Don't Decay the Learning Rate, Increase the Batch Size (Smith et al., 2018)</i>——batch 与 lr 可互换的经典论证。</p>
+        </div></details></div>
+      <div class="g-item"><b>fp16 / bf16 / 混合精度</b><br>数字存成 16 位浮点代替 32 位，显存减半速度加倍（实测 4.4 倍）。类比图片压 jpg。fp16 省得狠但范围小容易溢出（我们真炸过一次，见上方案例），bf16 范围和 fp32 一样宽所以更稳——业界默认选它。
+        <details><summary>怎么选 / 原理拆解 / 论文依据</summary><div class="g-detail">
+          <p><b>怎么选</b>：一句话——有 bf16 用 bf16。M 系芯片、Ampere 之后的 N 卡都支持；只有老卡才退回 fp16+GradScaler 组合。fp32 只用于调试对拍。</p>
+          <p><b>原理拆解</b>：16 位浮点拆成 [符号|指数|尾数] 三段。fp16 = 5 位指数 + 10 位尾数 → 范围只有 ±65504 但每个数刻度细；bf16 = 8 位指数 + 7 位尾数 → 范围与 fp32 同宽（±3.4×10³⁸）但刻度糙。训练稳定性看范围不看精度：梯度常是 1e-9 级小数，fp16 装不下→下溢归零/上溢 inf；bf16 装得下→不需要拐杖。精度糙没事的原因：几百万步统计平均掉了，且权重主副本始终存 fp32（"混合"的含义）。</p>
+          <p><b>实测对照</b>（本机）：fp32 0.88s/step → bf16 0.2s/step（4.4×）；fp16 裸奔在 step 2500 发散（事故 #1），bf16 健康下降。</p>
+          <p><b>论文</b>：<i>Mixed Precision Training (Micikevicius et al., 2018, ICLR)</i>——混合精度 + loss scaling 原始出处；bfloat16 由 Google TPU 团队提出，已成大模型训练默认格式。</p>
+        </div></details></div>
+      <div class="g-item"><b>epoch</b><br>全量数据完整过一遍。我们跑 1 epoch = 39695 步 ≈ 2.2 小时。有人跑多个 epoch，小模型+大数据 1 epoch 够用。
+        <details><summary>怎么选 / 调大调小 / 论文依据</summary><div class="g-detail">
+          <p><b>怎么选</b>：数据量达到 Chinchilla 配比（参数×20 token）→ 1 epoch 就是最优解；数据不够才考虑重复喂。我们 1 epoch，正好在配比附近。</p>
+          <p><b>调大门道</b>：同一批数据重复喂，前 2~4 遍仍有接近新数据的边际收益，之后收益快速归零；重复太多还放大过拟合暴露。结论方向：<b>大数据 1 epoch 好过小数据多 epoch</b>。</p>
+          <p><b>论文</b>：<i>Scaling Data-Constrained Language Models (Muennighoff et al., 2023)</i>——系统实验"数据重复值不值"：最多约 4 epoch 内值得重复，之后≈纯浪费；是数据受限时代Scaling 的代表性工作。</p>
+        </div></details></div>
+      <div class="g-item"><b>checkpoint / 快照</b><br>训练存档点。像 git commit：训练完可以回到任意存档看当时的水平。本页"进化史"就是用这些存档生成的。
+        <details><summary>怎么选 / 门道 / 论文依据</summary><div class="g-detail">
+          <p><b>怎么选</b>：按"炸了重来的代价"定间隔。长训练 30~60 分钟一存（我们 30 分钟自动快照）。要能<b>无损续训</b>，得连 optimizer 状态 + lr 进度一起存；只存权重，续训等于"睡了一觉醒来忘了学到哪页"（数据顺序接不上）。</p>
+          <p><b>门道</b>：只存权重→文件小，够做进化史和评测；存全状态→严格 resume。进阶玩法：把训练后段的多个 checkpoint 权重<b>平均</b>，常能白捡一点评测分（类似多模型融合）。</p>
+          <p><b>论文</b>：checkpoint 本身是工程实践，无单一经典论文；权重平均可看 <i>Model soups (Wortsman et al., 2022)</i>——多个微调权重的平均能超过单个最优。</p>
+        </div></details></div>
+    </div>
+  </div>
+
+  <p class="footer-tip">数据来源：<code>experiments/logs/pretrain_run1.log</code> + <code>experiments/snapshots/</code> · 重跑 <code>gen_dashboard_data.py</code> 刷新 · 训练完成后再跑一次，进化史会多出"完成权重"一组</p>
+</div>
+<script>
+const D = window.DASH_DATA || {curve:[],evolution:[]};
+const fmtInt = n => n.toLocaleString('en-US');
+// 区块 1：进度
+(function(){
+  const c = D.curve, last = c[c.length-1];
+  if(!last) return;
+  const pct = (last.step/last.total*100).toFixed(1);
+  document.getElementById('s-progress').textContent = pct + '%';
+  document.getElementById('s-progress-sub').textContent = `step ${fmtInt(last.step)} / ${fmtInt(last.total)}`;
+  document.getElementById('s-loss').textContent = last.loss.toFixed(2);
+  document.getElementById('s-lr').textContent = last.lr.toExponential(1);
+  const speedEl = document.getElementById('s-speed');
+  if(c.length>1){ const dt=(c[c.length-1].step-c[0].step); const speed = dt; speedEl.textContent = '~0.2s/step'; }
+})();
+// 区块 2：曲线
+(function(){
+  const el = document.getElementById('loss-chart');
+  if(!window.echarts){ el.innerHTML='<p style="color:#8b95ad">ECharts CDN 加载失败（离线）— 数据在 data.js 里完好</p>'; return; }
+  const chart = echarts.init(el);
+  const steps = D.curve.map(d=>d.step);
+  const losses = D.curve.map(d=>d.loss);
+  const chart2 = echarts.init(document.getElementById('lr-chart'));
+  chart.setOption({
+    grid:{left:50,right:20,top:20,bottom:40},
+    tooltip:{trigger:'axis',formatter:p=>`step ${fmtInt(p[0].value[0])}: loss ${p[0].value[1].toFixed(3)}`},
+    xAxis:{type:'value',name:'step',max:D.curve.length?D.curve[D.curve.length-1].total:undefined,axisLabel:{formatter:v=>fmtInt(v)}},
+    yAxis:{type:'value',min:2,scale:true},
+    series:[{type:'line',data:steps.map((s,i)=>[s,losses[i]]),showSymbol:steps.length<20,symbolSize:6,lineStyle:{color:'#0369a1',width:2},itemStyle:{color:'#0369a1'},areaStyle:{color:'rgba(3,105,161,0.06)'}}]
+  });
+  chart2.setOption({
+    grid:{left:50,right:20,top:10,bottom:30},
+    tooltip:{trigger:'axis'},
+    xAxis:{type:'value',axisLabel:{formatter:v=>fmtInt(v)}},
+    yAxis:{type:'value',scale:true,axisLabel:{formatter:v=>v.toExponential(0)}},
+    series:[{type:'line',data:D.curve.map(d=>[d.step,d.lr]),showSymbol:false,lineStyle:{color:'#94a3b8',width:1.5}}]
+  });
+  window.addEventListener('resize',()=>{chart.resize();chart2.resize();});
+})();
+// 区块 3：进化史
+(function(){
+  const list = document.getElementById('evo-list'), sel = document.getElementById('prompt-sel');
+  const groups = {};
+  D.evolution.forEach(e=>{ (groups[e.prompt] = groups[e.prompt]||[]).push(e); });
+  const prompts = Object.keys(groups);
+  let active = prompts[0];
+  function render(){
+    list.innerHTML = groups[active].map(e=>{
+      const isNoise = /loop loop|break break|乐意乐意|输入输入|hy hy|的的的/.test(e.text);
+      const noisy = e.text.replace(/(loop loop|break break|乐意乐意|输入输入|hy hy|的的的)( \1)*/g, '<span class="noise">$&</span>');
+      return `<div class="evo-card"><div class="evo-head"><div><span class="badge ${isNoise?'raw':''}">${e.src}</span></div></div><div class="evo-text">${noisy}</div></div>`;
+    }).join('');
+  }
+  sel.innerHTML = prompts.map((p,i)=>`<button class="${i===0?'active':''}" data-p="${p}">${p} <span style="opacity:.5">${groups[p].length}</span> <span style="opacity:.5">· ${groups[p][0].tag}</span></button>`).join('');
+  sel.addEventListener('click', ev=>{
+    const b = ev.target.closest('button'); if(!b) return;
+    sel.querySelectorAll('button').forEach(x=>x.classList.remove('active'));
+    b.classList.add('active'); active = b.dataset.p; render();
+  });
+  render();
+})();
+</script>
+</body>
+</html>
