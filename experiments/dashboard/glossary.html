@@ -318,6 +318,40 @@
           <li>xPO 里 DPO/KTO 是绕开 RL 的捷径，直接拿偏好学，不训 RM 不采样。所以 DPO 属于「偏好优化」，但严格说不是「RL」。</li>
         </ul>
       </div>
+      <div class="gl-diagram">
+        <svg viewBox="0 0 1000 252" role="img" aria-labelledby="rlhfdpo-title rlhfdpo-desc">
+          <defs>
+            <marker id="m-rd" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#64748b"/></marker>
+            <marker id="m-rd-a" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#0369a1"/></marker>
+          </defs>
+          <title id="rlhfdpo-title">RLHF 三件套 vs DPO 直通对比图</title>
+          <desc id="rlhfdpo-desc">RLHF 走三步：人标偏好数据、训练奖励模型、PPO 强化学习优化。DPO 绕开前两步，直接拿好答案坏答案配对数据一步优化，路径短环节少。</desc>
+          <text x="40" y="30" fill="#334155" font-size="13" font-weight="700">同一个人体工：两条路</text>
+          <text x="40" y="56" fill="#64748b" font-size="11">路径 1 · RLHF（经典三件套）</text>
+          <rect x="40" y="64" width="200" height="44" rx="5" fill="#ffffff" stroke="#94a3b8" stroke-width="1"/>
+          <text x="140" y="82" fill="#0f172a" font-size="11.5" text-anchor="middle" font-weight="600">人标偏好数据</text>
+          <text x="140" y="98" fill="#64748b" font-size="10" text-anchor="middle">「A 比 B 好」× 几万条</text>
+          <line x1="240" y1="86" x2="290" y2="86" stroke="#64748b" stroke-width="1" marker-end="url(#m-rd)"/>
+          <rect x="294" y="64" width="200" height="44" rx="5" fill="#ffffff" stroke="#94a3b8" stroke-width="1"/>
+          <text x="394" y="82" fill="#0f172a" font-size="11.5" text-anchor="middle" font-weight="600">训奖励模型 RM</text>
+          <text x="394" y="98" fill="#64748b" font-size="10" text-anchor="middle">学会当裁判，给回答打分</text>
+          <line x1="494" y1="86" x2="544" y2="86" stroke="#64748b" stroke-width="1" marker-end="url(#m-rd)"/>
+          <rect x="548" y="64" width="200" height="44" rx="5" fill="#ffffff" stroke="#94a3b8" stroke-width="1"/>
+          <text x="648" y="82" fill="#0f172a" font-size="11.5" text-anchor="middle" font-weight="600">PPO 强化学习</text>
+          <text x="648" y="98" fill="#64748b" font-size="10" text-anchor="middle">采样→打分→更新，反复迭代</text>
+          <text x="40" y="146" fill="#0369a1" font-size="11" font-weight="700">路径 2 · DPO（直通捷径）</text>
+          <rect x="40" y="154" width="280" height="44" rx="5" fill="#e0f2fe" stroke="#0369a1" stroke-width="1"/>
+          <text x="180" y="172" fill="#0369a1" font-size="11.5" text-anchor="middle" font-weight="600">(好答案, 坏答案) 配对数据</text>
+          <text x="180" y="188" fill="#0369a1" font-size="10" text-anchor="middle">答案对直接摆在一起对比</text>
+          <line x1="320" y1="176" x2="370" y2="176" stroke="#0369a1" stroke-width="1.2" marker-end="url(#m-rd-a)"/>
+          <rect x="374" y="154" width="200" height="44" rx="5" fill="#e0f2fe" stroke="#0369a1" stroke-width="1.2"/>
+          <text x="474" y="172" fill="#0369a1" font-size="11.5" text-anchor="middle" font-weight="700">DPO 一步优化</text>
+          <text x="474" y="188" fill="#0369a1" font-size="10" text-anchor="middle">不训 RM、不采样、不 RL</text>
+          <text x="40" y="228" fill="#94a3b8" font-size="10.5">为什么能省两步：DPO 把「奖励」藏进了损失函数里——好答案的概率抬、坏答案的概率压，一步到位</text>
+          <text x="40" y="244" fill="#94a3b8" font-size="10.5">代价：离线吃现成数据，没有在线探索能力（PPO 能试出新答案，DPO 只能学旧答案的对比）</text>
+        </svg>
+        <p class="gl-cap"><b>一句话</b>：RLHF 三步走（标数据→养裁判→强化学习），DPO 两步并一步（配对数据直接学）。<b>记忆钩子</b>：绕开裁判自己学。</p>
+      </div>
       <div class="gl-conf">
         <h4>2. RM（奖励模型）vs Critic（价值网络）</h4>
         <ul>
@@ -574,6 +608,33 @@
           <li><b>精排模型</b>（cross-encoder）：问题和文档<b>拼一起</b>过模型打分——准但慢，只能处理少量候选。</li>
           <li>标准流水线：向量召回 top100 → 精排选 top5 → 进 prompt。</li>
         </ul>
+      </div>
+      <div class="gl-diagram">
+        <svg viewBox="0 0 1000 244" role="img" aria-labelledby="funnel-title funnel-desc">
+          <defs>
+            <marker id="m-fn" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#64748b"/></marker>
+            <marker id="m-fn-a" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#0369a1"/></marker>
+          </defs>
+          <title id="funnel-title">召回精排漏斗图</title>
+          <desc id="funnel-desc">知识库 977 篇先经向量召回粗筛到 top100，再经精排模型精选 top5 注入 prompt。召回是快而粗的初筛，精排是准而慢的面试官，逐层漏斗收窄。</desc>
+          <text x="40" y="30" fill="#334155" font-size="13" font-weight="700">漏斗：先海选，再面试</text>
+          <rect x="40" y="44" width="920" height="40" rx="5" fill="#f1f5f9" stroke="#94a3b8" stroke-width="1"/>
+          <text x="60" y="68" fill="#334155" font-size="11.5" font-weight="600">知识库 977 篇</text>
+          <text x="940" y="68" fill="#64748b" font-size="10" text-anchor="end">全量 · 都要过一遍初筛</text>
+          <line x1="500" y1="84" x2="500" y2="104" stroke="#64748b" stroke-width="1" marker-end="url(#m-fn)"/>
+          <text x="512" y="99" fill="#64748b" font-size="10">向量召回（bi-encoder）· 快而粗</text>
+          <rect x="120" y="108" width="760" height="40" rx="5" fill="#e2e8f0"/>
+          <text x="140" y="132" fill="#334155" font-size="11.5" font-weight="600">top 100</text>
+          <text x="860" y="132" fill="#64748b" font-size="10" text-anchor="end">问题和文档各自编码、算距离 · 可预计算，毫秒级</text>
+          <line x1="500" y1="148" x2="500" y2="168" stroke="#64748b" stroke-width="1" marker-end="url(#m-fn)"/>
+          <text x="512" y="163" fill="#64748b" font-size="10">精排（cross-encoder）· 准而慢</text>
+          <rect x="240" y="172" width="520" height="40" rx="5" fill="#e0f2fe" stroke="#0369a1" stroke-width="1"/>
+          <text x="260" y="196" fill="#0369a1" font-size="11.5" font-weight="700">top 5</text>
+          <text x="740" y="196" fill="#0369a1" font-size="10" text-anchor="end">问题和文档拼一起过模型打分 · 逐条面试</text>
+          <line x1="500" y1="212" x2="500" y2="226" stroke="#64748b" stroke-width="1" marker-end="url(#m-fn-a)"/>
+          <text x="40" y="240" fill="#0369a1" font-size="10.5" font-weight="600">注入 prompt → LLM 拿着 5 篇作答</text>
+        </svg>
+        <p class="gl-cap"><b>一句话</b>：召回是海选（快、糙、全量过），精排是面试（慢、准、只看尖子）。<b>记忆钩子</b>：先海选，再面试。</p>
       </div>
       <div class="gl-conf">
         <h4>4. RAG vs 微调 vs 长上下文</h4>
