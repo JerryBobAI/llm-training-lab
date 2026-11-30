@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """实验 0：tokenizer 切词观察 + 随机权重基线输出。
-产出追加到 lab_notes.md 的实验 0 小节。用 venv python 跑：~/Projects/minimind/.venv/bin/python
+产出追加到 lab_notes.md 的实验 0 小节。用 venv python 跑：~/Projects/llm-training-lab/.venv/bin/python
 """
 import os, sys, torch
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """生成 dashboard 数据：解析训练 log + 对每个快照做生成 → dashboard/data.js
 可反复重跑：快照目录多一个文件就重跑一次，页面刷新即见新数据。
-用法：~/Projects/minimind/.venv/bin/python gen_dashboard_data.py
+用法：~/Projects/llm-training-lab/.venv/bin/python gen_dashboard_data.py
 """
 import os, re, glob, json, torch
 

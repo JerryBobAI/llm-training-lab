@@ -103,5 +103,5 @@
 - flat 赢的题=泛化方向题（LoRA 保底 1 分）；rag 赢的题=地名/数字细节题（检索命中即满分）——互有胜负抵消造成 top2 轮「平手」假象
 - 报告：`rag_vs_lora_report_4b.json`（BM25 top2）、`rag_vs_lora_report_4b_top4.json`（BM25 top4）、`rag_vs_lora_report_4b_vec4.json`（向量 top4）、`retrieval_bench.json`+`vec_bench.json`（命中率）；0.6B 保留为「想法验证层」
 - top2 轮平手的结构（细节）：rag 赢的 6 题全是 flat 0 vs rag 2（地名/数字细节题，检索命中即满分）；flat 赢的 10 题多数 1 vs 0（BM25 检索偏了答非所问，flat 泛化保底 1 分）——互有胜负抵消造成「平手」假象
-- [ ] ICA-RAG 对比编排器 policy 路由（检索 vs 权重的准确率对照，可量化）
+- [x] ICA-RAG 对比编排器 policy 路由（检索 vs 权重的准确率对照，可量化）——**口径已钉死**：30 题逐题跑 classify 全部落 policy（guardrail/empathy 正则零命中），编排器在知识考卷上退化为 policy 直答，quiz flat 赛道就是编排器口径的端到端行为；量化答案 = flat 0.60 vs rag 1.23（向量 top6）
 - [ ] rag 残余 zero 5 题（top4 向量 27% 未命中+读偏）：top6 向量（80%）边际验证 / hybrid 检索（向量+BM25 融合）
