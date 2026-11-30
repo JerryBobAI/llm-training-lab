@@ -103,5 +103,6 @@
 - flat 赢的题=泛化方向题（LoRA 保底 1 分）；rag 赢的题=地名/数字细节题（检索命中即满分）——互有胜负抵消造成 top2 轮「平手」假象
 - 报告：`rag_vs_lora_report_4b.json`（BM25 top2）、`rag_vs_lora_report_4b_top4.json`（BM25 top4）、`rag_vs_lora_report_4b_vec4.json`（向量 top4）、`retrieval_bench.json`+`vec_bench.json`（命中率）；0.6B 保留为「想法验证层」
 - top2 轮平手的结构（细节）：rag 赢的 6 题全是 flat 0 vs rag 2（地名/数字细节题，检索命中即满分）；flat 赢的 10 题多数 1 vs 0（BM25 检索偏了答非所问，flat 泛化保底 1 分）——互有胜负抵消造成「平手」假象
-- [x] ICA-RAG 对比编排器 policy 路由（检索 vs 权重的准确率对照，可量化）——**口径已钉死**：30 题逐题跑 classify 全部落 policy（guardrail/empathy 正则零命中），编排器在知识考卷上退化为 policy 直答，quiz flat 赛道就是编排器口径的端到端行为；量化答案 = flat 0.60 vs rag 1.23（向量 top6）
-- [ ] rag 残余 zero 5 题（top4 向量 27% 未命中+读偏）：top6 向量（80%）边际验证 / hybrid 检索（向量+BM25 融合）
+- [x] ICA-RAG 对比编排器 policy 路由（检索 vs 权重的准确率对照，可量化）——**口径已钉死**：30 题逐题跑 classify 全部落 policy（guardrail/empathy 正则零命中），编排器在知识考卷上退化为 policy 直答，quiz flat 赛道就是编排器口径的端到端行为；量化答案 = flat 0.60 vs rag 1.27（hybrid top4）
+- [x] rag 残余 zero（top4 向量 27% 未命中+读偏）：**hybrid 检索（向量+BM25 RRF 融合）收官（2026-11-30 深夜）**——bench_hybrid.py：命中率 top4 73%→**83%**、top6 80%→**87%**（头部 top2 67% 不受损）；quiz_hybrid.py 同卷重考：**rag 1.27 全线新高**（超向量 top6 的 1.23 且窗口更省），zero 5→4 题。检索漏网的 zero 题全是「变更/异常场景」类（照片不符退全款/身份变更/银行卡注销），BM25 按字面词捞到向量漏掉的文章——两路互补，RRF 无需调参白捡 10 个点。单调曲线四点定稿：命中率 30%→47%→73%→83% ↔ rag 0.63→0.87→1.10→1.27。残余 zero 4 题判定为 KB 硬缺，检索修复到此为止
+- 报告：`hybrid_bench.json`（命中率）、`rag_vs_lora_report_4b_hybrid.json`（判分）；`bench_hybrid.py`/`quiz_hybrid.py` 在 ~/Projects/mlx-lab
