@@ -166,14 +166,21 @@
   .g-detail b { color: var(--accent); }
   .g-detail i { color: var(--muted); }
   .footer-tip { text-align: center; color: var(--muted); font-size: 12.5px; padding: 10px 0 0; }
-  /* ── 左侧页面目录（宽屏固定，点击切 tab + 定位，scrollspy 高亮） ── */
-  .tabpane h2 { scroll-margin-top: 118px; }
-  #page-toc { display: none; }
+  /* ── 页面目录：<1420px 右下角悬浮按钮+弹出面板；≥1420px 左侧空白常驻 ── */
+  /* margin 写全局 h2：共享区（pane 外）的节标题同样要避开 sticky 头 */
+  h2 { scroll-margin-top: 118px; }
+  #toc-fab { display: flex; position: fixed; right: 18px; bottom: 18px; z-index: 60; width: 42px; height: 42px;
+    align-items: center; justify-content: center; border: 1px solid var(--border); border-radius: 50%;
+    background: var(--text); color: #fff; font-size: 17px; cursor: pointer; }
+  #page-toc { display: none; position: fixed; right: 18px; bottom: 70px; width: 232px; max-height: min(64vh, 560px);
+    overflow-y: auto; background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 12px 12px 8px; z-index: 60; }
+  #page-toc.open { display: block; }
+  #page-toc::-webkit-scrollbar { width: 5px; }
+  #page-toc::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
   @media (min-width: 1420px) {
-    #page-toc { display: block; position: fixed; top: 118px; left: max(12px, calc(50vw - 694px)); width: 186px;
-      max-height: calc(100vh - 150px); overflow-y: auto; padding-right: 4px; z-index: 40; }
-    #page-toc::-webkit-scrollbar { width: 5px; }
-    #page-toc::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+    #toc-fab { display: none; }
+    #page-toc { display: block; position: fixed; top: 118px; right: auto; bottom: auto; left: max(12px, calc(50vw - 694px));
+      width: 186px; max-height: calc(100vh - 150px); background: none; border: none; border-radius: 0; padding: 0 4px 0 0; }
   }
   #page-toc .toc-g { margin-bottom: 16px; }
   #page-toc .toc-gh { font-size: 11px; font-weight: 700; color: var(--text); cursor: pointer; margin-bottom: 4px; letter-spacing: 0.02em; }
@@ -190,6 +197,7 @@
 </head>
 <body>
 <nav id="page-toc" aria-label="页面目录"></nav>
+<button id="toc-fab" title="页面目录" aria-label="打开页面目录">☰</button>
 <div class="wrap">
   <div class="title-row">
     <div>
@@ -1447,6 +1455,7 @@ function tocSharedH2() {
       a.textContent = (TOC_SHORT[gp.n] && TOC_SHORT[gp.n][i]) || h.textContent.trim().slice(0, 14);
       a.dataset.pane = gp.n; a.dataset.idx = i; a.dataset.target = h.id;
       a.onclick = () => {
+        nav.classList.remove('open');   // 窄屏弹出面板：选中即收起（宽屏常驻无影响）
         if (gp.n && !document.getElementById('pane' + gp.n).classList.contains('active')) showTab(gp.n);
         setTimeout(() => document.getElementById(a.dataset.target).scrollIntoView(), 30);
       };
@@ -1455,6 +1464,8 @@ function tocSharedH2() {
     nav.appendChild(g);
   }
   window.addEventListener('scroll', () => requestAnimationFrame(tocSpy), { passive: true });
+  const fab = document.getElementById('toc-fab');
+  if (fab) fab.onclick = () => nav.classList.toggle('open');
 })();
 function tocSpy() {
   const pane = document.querySelector('.tabpane.active');
