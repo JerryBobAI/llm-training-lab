@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>面试演练 · LLM 训练学习指挥台</title>
+<style>
+  :root {
+    --bg: #ffffff; --border: #e2e8f0; --text: #0f172a;
+    --muted: #64748b; --link: #0369a1;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: var(--bg); color: var(--text); font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; line-height: 1.7; -webkit-font-smoothing: antialiased; }
+  .gl-topbar { position: sticky; top: 0; z-index: 20; background: rgba(255,255,255,.92); backdrop-filter: blur(8px); border-bottom: 1px solid #e2e8f0; }
+  .gl-topbar-in { max-width: 1080px; margin: 0 auto; padding: 12px 20px 10px; display: flex; align-items: center; gap: 10px; }
+  .gl-topbar h2 { margin: 0; font-size: 19px; }
+  .gl-home { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px;
+    border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; color: #475569; font-size: 15px;
+    text-decoration: none; flex-shrink: 0; }
+  .gl-home:hover { background: var(--link); border-color: var(--link); color: #fff; }
+  .prog { margin-left: auto; font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .prog b { color: var(--text); }
+
+  .layout { max-width: 1080px; margin: 0 auto; padding: 16px 20px 80px; display: grid; grid-template-columns: 210px 1fr; gap: 24px; align-items: start; }
+  /* 侧栏：分组导航 + 题号，答过的题打点 */
+  nav { position: sticky; top: 66px; max-height: calc(100vh - 90px); overflow: auto; font-size: 13px; }
+  nav .grp { margin-bottom: 14px; }
+  nav .grp-name { font-weight: 700; font-size: 12px; color: var(--muted); letter-spacing: .04em; margin-bottom: 4px; }
+  nav a { display: block; color: #334155; text-decoration: none; padding: 3px 8px; border-radius: 7px; line-height: 1.5; }
+  nav a:hover { background: #f1f5f9; }
+  nav a .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #e2e8f0; margin-right: 7px; vertical-align: 1px; }
+  nav a.done .dot { background: #10b981; }
+
+  /* 题卡 */
+  .q-card { border: 1px solid var(--border); border-radius: 12px; padding: 16px 20px 14px; margin-bottom: 16px; background: #fff; scroll-margin-top: 66px; }
+  .q-head { display: flex; gap: 10px; align-items: baseline; }
+  .q-no { font-family: "SF Mono", Menlo, monospace; font-size: 11px; color: var(--link); background: #f0f9ff; border: 1px solid #bae6fd; border-radius: 6px; padding: 1px 8px; flex-shrink: 0; }
+  .q-text { font-size: 15px; font-weight: 600; }
+  textarea { width: 100%; min-height: 120px; margin-top: 10px; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 9px;
+    font: inherit; font-size: 13.5px; line-height: 1.7; resize: vertical; background: #f8fafc; color: var(--text); }
+  textarea:focus { outline: none; border-color: var(--link); background: #fff; }
+  .q-foot { display: flex; align-items: center; gap: 10px; margin-top: 8px; flex-wrap: wrap; }
+  .q-status { font-size: 11.5px; color: var(--muted); }
+  .btn { border: 1px solid #cbd5e1; background: #fff; color: #334155; font-size: 12.5px; padding: 5px 14px; border-radius: 8px; cursor: pointer; }
+  .btn:hover { border-color: var(--link); color: var(--link); }
+  .btn:disabled { opacity: .55; cursor: default; }
+  .btn.primary { background: var(--text); border-color: var(--text); color: #fff; }
+  .btn.primary:hover { opacity: .85; color: #fff; }
+  /* 批改结果 */
+  .review { margin-top: 10px; border-top: 1px dashed var(--border); padding-top: 10px; display: none; }
+  .review.open { display: block; }
+  .score-badge { display: inline-block; font-family: "SF Mono", Menlo, monospace; font-size: 12px; font-weight: 700; border-radius: 7px; padding: 2px 10px; margin-right: 8px; }
+  .s2 { background: #ecfdf5; color: #059669; border: 1px solid #a7f3d0; }
+  .s1 { background: #fffbeb; color: #b45309; border: 1px solid #fde68a; }
+  .s0 { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; }
+  .review .comment { font-size: 13px; color: #334155; display: inline; }
+  /* 参考答案 */
+  .ref { margin-top: 10px; border-top: 1px dashed var(--border); padding-top: 10px; display: none; }
+  .ref.open { display: block; }
+  .ref .ref-tag { font-size: 11.5px; font-weight: 700; color: var(--link); margin-bottom: 4px; }
+  .ref ul { margin: 0 0 0 18px; font-size: 13px; color: #334155; }
+  .ref li { margin-bottom: 3px; }
+  .hint { font-size: 13px; color: var(--muted); margin-bottom: 16px; }
+  .hint code { background: #f1f5f9; border-radius: 5px; padding: 1px 6px; font-size: 12px; }
+  @media (max-width: 760px) {
+    .layout { grid-template-columns: 1fr; }
+    nav { position: static; max-height: none; display: flex; gap: 14px; overflow-x: auto; padding-bottom: 8px; }
+    nav .grp { margin-bottom: 0; min-width: 150px; }
+  }
+</style>
+</head>
+<body>
+<div class="gl-topbar"><div class="gl-topbar-in">
+  <a class="gl-home" href="/index.html" title="返回指挥台">&larr;</a>
+  <h2>&#127919; 面试演练</h2>
+  <span class="prog">已写 <b id="prog-n">0</b>/<span id="prog-total">0</span> 题 · 存于浏览器 localStorage</span>
+</div></div>
+
+<div class="layout">
+  <nav id="nav"></nav>
+  <main>
+    <p class="hint">先写下你的回答，再对照参考要点——原答自动保存，可 AI 批改。所有数字都出自 <code>experiments/lora.md</code> 总账，答错的数字面试里最贵。</p>
+    <div id="questions"></div>
+  </main>
+</div>
+<script>
+/* 题库：GROUPS 数组，每组 { name, qs: [{id, q, ref:[要点...]}] } —— 由 6 组 Edit 逐次填充 */
+const GROUPS = [];
+GROUPS.push({
+  name: "项目叙事",
+  qs: [
+    { id: "story", q: "用两分钟介绍这个项目：你做了什么，为什么这么做？",
+      ref: ["目标岗位是 Airbnb MLE Assistance Engineering，项目是对其六篇客服 AI 论文的复现与实验（Agent-in-the-Loop / ICA / Portable Skills RAG / Monolithic→Orchestration 等）",
+            "六候选路线图：ICA 复现、多 LoRA 编排、客服域 DPO、Guardrail LoRA、安抚飞轮、ICA-RAG；两成功、一对照、两失败",
+            "三条实验线递进：minimind 30M 教学线（想法验证）→ MLX Qwen3-0.6B 线（路线对照）→ 4B 线（规模收官）",
+            "收官产出：「规模 × 检索质量」五行矩阵——flat 恒定 0.60 vs rag 0.63→1.23 单调，检索命中率与答题分因果链闭合"] },
+    { id: "why-small-first", q: "实验为什么从 30M 教学模型起步，最后又切到 Qwen3 0.6B / 4B？",
+      ref: ["30M 从零预训练模型没有政策概念先验——LoRA 是微调不是知识注入：全量政策 rank16×6 轮、rank64×6 轮都只学语气不学知识，窄域退款 835 条 rank64×8 轮仍答非所问",
+            "rank64 全败排除了「rank 容量不够」假设，把根因钉死在先验缺失",
+            "Qwen3-0.6B 有语言与概念先验，能出政策影子（非歧视政策、30/10 天取消细节），适合做路线对照",
+            "4B 是质变：flat 0.43→0.63，且能拉开检索质量实验的空间——0.6B 上两条路都到不了可用精度（0.43 vs 0.43 双弱）"] },
+    { id: "failure", q: "项目里哪个实验失败了？你从失败里学到了什么？",
+      ref: ["30M 政策注入：两轮 rank16/64 全败，只学语气不学知识——风格是低维统计模式，知识需要先验",
+            "30M DPO 三档 lr（4e-8/1e-6/1e-7）全灭：无变化、遗忘复读 identity——根因是 rejected 是胡言乱语没信号，dpo_loss 0.13-0.17 印证信号弱",
+            "教训一：DPO 对 rejected 样本质量极度敏感，rejected 是生死线",
+            "教训二（面试金句）：30M 失败恰好反向证明了 Airbnb 为什么选 ICA+RAG 而不是 SFT 灌知识——失败实验给了第一手证据"] },
+    { id: "six-loras", q: "六个候选各自的结局是什么？",
+      ref: ["① ICA 复现：完成含 A/B 对照，转换 977/990（98.7%）、合成 3755 QA；但 flat 整体优于 ICA——反向洞察是面试金句",
+            "② 多 LoRA 编排：orchestrator.py 端到端全通，规则路由→按需挂载，政策/安抚/guardrail 三路全部正确命中",
+            "③ 客服域 DPO：30M 全败 → Qwen 手写 DPO 翻盘，偏好准确率 53%→97%、margin +150→+310，200 步 88s",
+            "④ Guardrail：120 对（12 场景）三类越界全正确拦截，完美泛化；⑤ 飞轮：并入安抚 LoRA（X 官方回复=agent 修订信号）；⑥ ICA-RAG：demo 通过 + 量化矩阵"] },
+  ],
+});
+GROUPS.push({
+  name: "LoRA 与微调",
+  qs: [
+    { id: "flat-ceiling", q: "flat LoRA 的答题分为什么恒定在 0.6 左右不动？",
+      ref: ["rank8 LoRA 的容量天花板：矩阵四行里 flat 只随基座规模变（0.43@0.6B → 0.63@4B），检索质量再提升它也不动（0.60 恒定）",
+            "同一 5082 条数据、同参数（rank8/scale20/16 层/batch4/lr1e-4）只换基座，控制变量",
+            "面试口径：权重容量与知识量存在硬矛盾——SFT 灌知识有上限，这是 RAG 路线的根本论据之一",
+            "flat 赢的题是泛化方向题（LoRA 保底 1 分），细节题它必输——能力画像很清晰"] },
+    { id: "rank-choice", q: "rank 怎么选？你怎么用实验排除「rank 不够」这个假设？",
+      ref: ["Qwen 线配置 rank8/scale20/16 层——LoRA 只挂注意力层子集，参数量占比小",
+            "30M 上做过阶梯实验：rank16×6 轮 → rank64×6 轮，均只学语气不学知识",
+            "再补窄域实验：退款 835 条（数据更集中）rank64×8 轮，仍答非所问——排除数据分散因素",
+            "结论链：不是 rank 容量问题 → 是模型无政策概念先验 → LoRA 是微调不是注入"] },
+    { id: "mount-verify", q: "怎么验证 LoRA 挂载生效？你踩过什么坑？",
+      ref: ["identity LoRA 一度被误判「挂载无效」——答案看起来没变",
+            "logits 探针 probe_mount.py 实证：vs base Δlogits=0.52，与 merge 数学等价（Δ=0.003）——挂载一直生效",
+            "真凶：采样随机性（temp 0.85 + 随机种子）把 logits 偏移淹没了，加上预期偏差误判",
+            "教训（可迁移的 debug 方法论）：验证 adapter 生效必须 logits 级对比，采样文本不可靠"] },
+    { id: "sft-config", q: "说说你的 SFT 训练配置与数据规模。",
+      ref: ["4B 政策 flat：5082 条 flat QA、rank8/scale20/16 层/batch4/lr1e-4，1500 步约 25 分钟，loss 5.585→1.371，~950 tok/s（M5 Pro 64GB）",
+            "数据管线：990 篇 Airbnb Help 文章 → 清洗 → flat QA 5349 条（sft_qa.jsonl）",
+            "坑：train_lora.py 的 data_path 必须绝对路径——HF datasets 按 cwd 解析相对路径",
+            "MLX 按需 load adapter 约 2s/次，demo 可接受；生产应多 adapter 常驻"] },
+  ],
+});
+GROUPS.push({
+  name: "RAG vs 参数化知识",
+  qs: [
+    { id: "ab-design", q: "讲讲 flat vs rag 对照实验的设计：变量怎么控制、怎么判卷？",
+      ref: ["同一张 30 题考卷（quiz.jsonl）：flat 赛道 = policy LoRA adapter（知识在权重里）；rag 赛道 = base model + BM25/bge 检索 977 篇 ICA 注入 prompt（知识在表征里）",
+            "judge = deepseek 三档判卷（0=错误/编造，1=部分要点，2=全部要点无错误），temperature 0，对照官方答案",
+            "judge 复现性验证过：flat 同答案两轮独立判卷 0.60/0.60 一致——先校准裁判再信分数",
+            "双并发 4+12 路会撞 deepseek 限流全体挂起；降 WORKERS=2 + 冷却 2 分钟恢复"] },
+    { id: "matrix", q: "讲你的「规模 × 检索质量」矩阵——检索质量提升时发生了什么？",
+      ref: ["五行矩阵：0.6B+BM25top2 命中 30% flat 0.43 rag 0.43；4B+BM25top2 30% flat 0.63 rag 0.63；4B+BM25top4 47% rag 0.87；4B+向量top4 73% rag 1.10；4B+向量top6 80% rag 1.23",
+            "命中率与答题分单调同步（30%→47%→73% 对应 0.63→0.87→1.10）——因果链闭合",
+            "flat 恒定 ~0.6：瓶颈不在模型在权重容量；rag 随检索单调——两条路的瓶颈位置不同",
+            "面试金句：RAG vs 权重注入不是二选一，是「检索质量 × 模型能力」的乘积；Airbnb 论文说 RAG 占优的前提是生产级检索器"] },
+    { id: "tie-decode", q: "4B + BM25 top2 那轮 flat 0.63 vs rag 0.63 平手——平手说明什么？",
+      ref: ["平手是假象，结构大有乾坤：rag 赢的 6 题全是 0 vs 2（地名/数字细节题，检索命中即满分）",
+            "flat 赢的 10 题多数 1 vs 0：BM25 检索偏了导致答非所问，而 flat 泛化保底 1 分——互有胜负抵消出「平手」",
+            "用 bench_retrieval.py 量化检索层：top2 命中只有 30%，瓶颈定位在检索不在模型",
+            "方法论：平均分掩盖结构——拆开 per-question 分布才能看到两条路各自的能力画像"] },
+    { id: "why-ica-rag", q: "为什么 Airbnb 生产选 ICA+RAG 而不是 LoRA 灌知识？你有什么第一手证据？",
+      ref: ["ICA 论文（arXiv 2510.10331）原意是 KBQA 检索层用法：prompt 注入，不是 SFT 权重注入",
+            "我把 ICA 转成训练数据（3755 QA）训 LoRA，恰好反向证明了他们的选型：SFT 灌长结构化知识效率低于检索（flat 整体优于 ICA）",
+            "三形态对照构成完整故事：flat LoRA vs ICA LoRA vs ICA-RAG，检索路线随检索器升级单调变强",
+            "业务背景数字：AI 解决约 40-45% 请求不转人工、成本降 17%——生产级检索器前提下 RAG 的可扩展性碾压权重注入"] },
+    { id: "vec-impl", q: "向量检索怎么实现的？为什么不用 FAISS？",
+      ref: ["零 torch 依赖：Xenova/bge-small-zh-v1.5 ONNX（95MB）+ onnxruntime + transformers tokenizer；CLS pooling + L2 norm，query 加检索指令前缀",
+            "KB 977 篇嵌入一次缓存 vec_kb.npy，检索就是 numpy 矩阵乘——977 篇规模根本不需要 FAISS，引入是过度工程",
+            "向量 vs BM25 同协议对比：top2 67% vs 30%、top4 73% vs 47%、top6 80% vs 57%——vec_top2 已超 BM25_top6",
+            "BM25 中文单字切分够用但语义弱（地名/数字细节命中不稳）；向量解决语义检索，bge-small-zh 是中文场景的高性价比选择"] },
+  ],
+});
+GROUPS.push({
+  name: "DPO 与对齐",
+  qs: [
+    { id: "hand-dpo", q: "为什么要手写 DPO？实现中踩了哪些坑？",
+      ref: ["mlx-lm 0.32.2 原生没有 DPO，dpo_train.py 手写训练循环（200 步 88s@0.6B / 283s@4B）",
+            "坑一：没有 mx.log_softmax / mx.log_sigmoid——用 logits - logsumexp、logaddexp(0, -x) 手写",
+            "坑二：LoRALinear.unfreeze() 递归连带解冻内部量化层 → QuantizedMatmul::vjp 炸——freeze 语义递归是根因，须重新 freeze 内部 linear",
+            "坑三：保存 adapter 只能含 .lora_ key，norm 层混进去会被 load_adapters 拒载；优化器类名是 mlx.optimizers.Adam（大写）"] },
+    { id: "rejected-design", q: "DPO 的 rejected 样本怎么设计的？为什么它是生死线？",
+      ref: ["rejected = 安抚腔 + 底座幻觉双源混合——防模型学「别回英文」这类表层捷径",
+            "30M 全败的根因就是 rejected 是胡言乱语没信号（dpo_loss 0.13-0.17 印证信号弱）",
+            "工程细节：SFT 辅助项 0.1·NLL(chosen) 防漂移；ref logp 全量预缓存（300 条 6s）",
+            "chosen = 官方答案；数据 300 对复用 0.6B/4B 两轮——数据设计与模型规模解耦"] },
+    { id: "dpo-compare", q: "0.6B 和 4B 的 DPO 结果对比说明什么？",
+      ref: ["0.6B：偏好准确率 53%→97%，margin +150→+310，200 步 88s",
+            "4B：偏好准确率 90%→100%，margin +232.6→+422.7（delta +190），200 步 283s（224 tensors 纯 LoRA）",
+            "规模结论：底座越强偏好基线越高（ref 53% → 90%），DPO 啃的是最后一段硬骨头",
+            "「SFT 管知识形状、DPO 管说话方式」在 4B 上复现——同题对照口径更细、结构更贴官方（税费/其他费用分讲）"] },
+    { id: "dpo-fact", q: "DPO 之后事实精度提升了吗？怎么分离「口径」与「事实」两个维度？",
+      ref: ["没有提升——DPO 改口径（复读消除、幻觉尾巴消失、结构变好）不改事实精度",
+            "同题对照可见结构改善：税费/其他费用分讲、更贴官方口径",
+            "事实精度仍需检索兜底——引回 RAG 矩阵结论：知识形状靠 SFT、说话方式靠 DPO、事实正确靠检索，三者分工",
+            "评测口径设计：偏好准确率（chosen vs rejected 的 margin）测口径，30 题考卷测事实——两把尺子不能混用"] },
+  ],
+});
+GROUPS.push({
+  name: "Guardrail 与编排",
+  qs: [
+    { id: "guardrail", q: "Guardrail LoRA 怎么做到「完美泛化」的？训练数据怎么来的？",
+      ref: ["120 对训练数据 = 12 个场景，种子来自 X（Twitter）上 @AirbnbHelp 的真实拒答对话——真实分布而非人工编写",
+            "三类越界全正确拦截：隐私问题→引导报警；威胁/要求承诺→不承诺 + 正规流程；站外交易→拒绝 + 平台核实",
+            "120 对小数据完美泛化的启示：拒绝行为是低维统计模式（和 30M「只学语气」结论同源）——行为模式好学，知识难灌",
+            "对应 Airbnb 六论文里的 safety/guardrail 议题；与安抚 LoRA、policy LoRA 并列三路编排"] },
+    { id: "orchestrator", q: "多 LoRA 编排器怎么工作的？路由怎么做？",
+      ref: ["orchestrator.py：规则路由（三组正则 POLICY/GUARDRAIL/EMPATHY）→ 按需 load adapter，~2s/次",
+            "三路全部正确命中（政策/安抚/guardrail）——对应 Airbnb「From Monolithic Blending to Agentic Orchestration」论文思想",
+            "代价：MLX 按需加载 2s 可接受于 demo，生产应多 adapter 常驻",
+            "对照 monolithic blending：混合训练所有技能互相干扰（ICA A/B 已见 flat 挤压），编排让每个 adapter 专注单一分布"] },
+    { id: "orch-knowledge", q: "编排器在你的知识考卷上会怎么表现？这个口径想清楚了吗？",
+      ref: ["30 题 quiz 全是知识题，classify 逐题跑下来 30/30 全路由 policy——情绪/guardrail 正则一条不中",
+            "所以编排器在纯知识场景退化为 policy 直答：quiz 的 flat 赛道就是编排器口径的端到端行为",
+            "量化结论随之成立：权重编排（flat 0.60）vs ICA 检索（rag 1.23）——「检索 vs 权重」的准确率对照可量化",
+            "面试口径：编排解决「技能怎么分配」，检索解决「知识从哪来」——正交问题，不互相替代"] },
+    { id: "flywheel", q: "「安抚飞轮」是什么？数据和模型怎么闭环？",
+      ref: ["安抚 LoRA 本身就是飞轮产物：X 官方回复 = agent 修订信号——真实客服的修订轨迹直接变成训练对",
+            "对应 Airbnb Agent-in-the-Loop 论文思想：agent 产出 → 人工修订 → 修订数据回流训练",
+            "数据来源：30 页 @AirbnbHelp 对话 → 510 对安抚对话（sft_x.jsonl）+ 120 对 guardrail 种子",
+            "泛化验证：英文咆哮输入 → 共情开场 + DM 话术，跨场景迁移成功"] },
+  ],
+});
+GROUPS.push({
+  name: "评测与工程",
+  qs: [
+    { id: "eval-design", q: "你的评测体系是怎么设计的？为什么用 LLM judge 而不是规则匹配？",
+      ref: ["三层：检索层 bench_retrieval.py 量化命中率（top-k 命中官方文章）；答题层 30 题固定考卷；判卷层 deepseek judge 0/1/2 三档",
+            "开放式生成答案没有唯一 ground truth，字符串/关键词匹配会把答对但措辞不同的打为零——LLM judge 对照官方答案语义判分",
+            "judge 本身要校准：temperature 0 + 同答案两轮独立判卷 0.60/0.60 一致 + 抽查人工核对",
+            "教训：judge 抽查判定要对照人工抽查，否则裁判偏移没人知道"] },
+    { id: "eng-pitfalls", q: "训练与工程侧踩过哪些坑？挑三个讲。",
+      ref: ["deepseek 限流：两任务并发（4+12 路）全体挂起——降 WORKERS=2 + 冷却 2 分钟恢复；max_tokens 1500 会 JSON 截断，13 篇顽固失败放弃（977/990=98.7% 可接受，知道何时止损）",
+            "train_lora.py data_path 必须绝对路径（HF datasets 按 cwd 解析）；脚本全参数化走 env（DPO_MODEL/DPO_OUT 等）——0.6B/4B 两代复用同套代码",
+            "模型下载坑：hf CLI 入口改名（venv 里没有 huggingface-cli 只有 hf）；8 段并发 curl 直拉 hf-mirror 4.9MB/s",
+            "fuse 一条命令衔接 SFT→DPO 管线：mlx_lm fuse --model X --adapter-path adapters --save-path models/qwen-cs-flat"] },
+    { id: "data-assets", q: "数据资产怎么分层管理的？加工链路是什么？",
+      ref: ["五层原始层永久保留：客服知识 990 篇 Help md；真实对话 30 页 X；JD 200 个 JSON；技术博客 50 篇；ICA 论文全文",
+            "加工层：990 篇 → flat QA 5349 + ICA QA 3755 + 977 个 ICA 结构（转换率 98.7%）；X → 510 对话 + 120 guardrail；博客 → 266 条中文工程 QA",
+            "原始层不动的意义：换加工口径（flat vs ICA）时可随时重生成，不用重新爬",
+            "加工本身也是管线：deepseek 批量转换 + JSON 截断处理 + 失败重试与止损（13 篇顽固失败放弃）"] },
+    { id: "next-step", q: "如果再给你一周，这个项目下一步做什么？",
+      ref: ["检索层：rag 残余 zero 5 题（top4 向量下 27% 未命中+读偏）→ hybrid 检索（向量+BM25 RRF 融合）+ top6 边际验证",
+            "口径层：DPO 改口径不改事实——可试「DPO 后再跑 30 题考卷」验证口径改善是否提升 judge 分数（结构更贴官方答案）",
+            "规模化：多 adapter 常驻 + 训练路由分类器替代正则（论文的 production 版本）；4B 之上再上 8B 验证 flat 天花板是否随规模继续抬",
+            "评测：30 题考卷扩到 100 题 + 分层抽样（地名/数字/泛化各占比例固定），让矩阵结论更稳"] },
+  ],
+});
+const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+const LS_KEY = id => 'iv-ans-' + id;
+let ALL_QS = [];   // 平铺 {gid, name, ...q}
+
+function render() {
+  const nav = document.getElementById('nav');
+  const box = document.getElementById('questions');
+  // 先平铺全部题拿到全局序号，再分组建 nav 与题卡（避免组内 push 与取号互相踩）
+  GROUPS.forEach(g => g.qs.forEach(q => ALL_QS.push({ ...q, gname: g.name })));
+  let start = 0;
+  GROUPS.forEach(g => {
+    const grp = document.createElement('div');
+    grp.className = 'grp';
+    grp.innerHTML = `<div class="grp-name">${esc(g.name)}</div>` +
+      g.qs.map((q, i) => `<a href="#q-${q.id}" data-id="${q.id}"><span class="dot"></span>${start + i + 1}. ${esc(q.q.slice(0, 16))}&hellip;</a>`).join('');
+    nav.appendChild(grp);
+    g.qs.forEach((q, i) => {
+      const no = start + i + 1;
+      const saved = localStorage.getItem(LS_KEY(q.id)) || '';
+      const card = document.createElement('div');
+      card.className = 'q-card';
+      card.id = 'q-' + q.id;
+      card.innerHTML = `
+        <div class="q-head"><span class="q-no">Q${no}</span><div class="q-text">${esc(q.q)}</div></div>
+        <textarea id="ta-${q.id}" placeholder="写下你的回答……">${esc(saved)}</textarea>
+        <div class="q-foot">
+          <button class="btn primary" onclick="aiReview('${q.id}')">AI 批改</button>
+          <button class="btn" onclick="toggleRef('${q.id}')">对照参考答案</button>
+          <span class="q-status" id="st-${q.id}">${saved ? '已恢复上次作答' : '未作答'}</span>
+        </div>
+        <div class="review" id="rv-${q.id}"></div>
+        <div class="ref" id="ref-${q.id}"><div class="ref-tag">参考要点（面试口径）</div><ul>${q.ref.map(r => `<li>${esc(r)}</li>`).join('')}</ul></div>`;
+      box.appendChild(card);
+      const ta = card.querySelector('textarea');
+      let t;
+      ta.addEventListener('input', () => {
+        clearTimeout(t);
+        t = setTimeout(() => {
+          localStorage.setItem(LS_KEY(q.id), ta.value);
+          document.getElementById('st-' + q.id).textContent = '已自动保存 · ' + ta.value.length + ' 字';
+          markNav();
+        }, 300);
+      });
+    });
+    start += g.qs.length;
+  });
+  markNav();
+  document.getElementById('prog-total').textContent = ALL_QS.length;
+}
+
+function markNav() {
+  let n = 0;
+  ALL_QS.forEach(q => {
+    const done = !!localStorage.getItem(LS_KEY(q.id));
+    const a = document.querySelector(`nav a[data-id="${q.id}"]`);
+    if (a) a.classList.toggle('done', done);
+    if (done) n++;
+  });
+  document.getElementById('prog-n').textContent = n;
+}
+
+function toggleRef(id) {
+  document.getElementById('ref-' + id).classList.toggle('open');
+}
+
+async function aiReview(id) {
+  const q = ALL_QS.find(x => x.id === id);
+  const ta = document.getElementById('ta-' + id);
+  const btn = document.querySelector(`#q-${id} .btn.primary`);
+  const ans = ta.value.trim();
+  if (!ans) { alert('先写下你的回答，面试官才有的改。'); return; }
+  btn.disabled = true; btn.textContent = '面试官判卷中……';
+  const rv = document.getElementById('rv-' + id);
+  const saved = localStorage.getItem(LS_KEY(id));
+  try {
+    const r = await (await fetch('/api/interview/review', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ q: q.q, ref: q.ref.join('\n'), ans })
+    })).json();
+    if (r.error) { rv.innerHTML = `<div class="q-status">批改失败：${esc(r.error)}</div>`; }
+    else {
+      const s = r.score;
+      rv.innerHTML = `<span class="score-badge s${s}">${s === 2 ? 'PASS' : s === 1 ? 'BORDERLINE' : 'FAIL'} · ${s}/2</span>` +
+        `<span class="comment">${esc(r.comment)}</span>`;
+    }
+    rv.classList.add('open');
+  } catch (e) {
+    rv.innerHTML = `<div class="q-status">批改失败：${esc(e.message)}</div>`;
+    rv.classList.add('open');
+  } finally {
+    btn.disabled = false; btn.textContent = 'AI 批改';
+  }
+}
+
+render();
+</script>
+</body>
+</html>
