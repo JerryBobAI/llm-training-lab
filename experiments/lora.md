@@ -1,0 +1,107 @@
+# Airbnb LoRA 路线图备忘（2026-11-30 凌晨全量更新）
+
+> 目标岗位：Airbnb MLE, Assistance Engineering（中国区在招）。本文是 LoRA 矩阵总账。
+> 昨晚执行结果：六候选全部跑完，两个成功 LoRA（安抚/guardrail）、一个对照实验（ICA vs flat）、两个失败实验（30M 政策注入/DPO）。
+
+## 一、数据资产（全部原始层永久保留）
+
+| 层 | 目录 | 原始层 | 加工层 |
+|---|---|---|---|
+| 客服知识 | `airbnb_help/` | 990 篇 md | `sft_qa.jsonl` 5349 条 flat QA + `sft_qa_ica.jsonl` 3755 条 ICA QA + `raw_ica/` 977 个 ICA 结构 |
+| 真实对话 | `airbnb_x/` | 30 页 @AirbnbHelp | 510 对话 `sft_x.jsonl` + `sft_guardrail.jsonl` 120 对 + `dialogs_clean.jsonl` |
+| 企业知识 | `airbnb_jobs/` | 200 JD JSON | 5 个目标 JD 干净 md |
+| 技术博客 | `airbnb_tech/` | 50 篇 md | 266 条中文工程 QA |
+| 论文 | `airbnb_papers/` | ICA 论文全文（arXiv 2510.10331） | `ica_paper.txt` |
+
+## 二、六个候选的最终状态
+
+| # | 候选 | 状态 | 关键结果 |
+|---|---|---|---|
+| 1 | ICA 复现 | ✅ 完成含 A/B 对照 | ICA 转换 977/990、合成 3755 QA、Qwen3 3000 步；**flat 整体优于 ICA（SFT 路线）**；反向洞察见下 |
+| 2 | 多 LoRA 编排 | ✅ 端到端全通 | `~/Projects/mlx-lab/orchestrator.py`：规则路由→按需挂载，政策/安抚/guardrail 三路全部正确命中 |
+| 3 | 客服域 DPO | ✅ 30M 全败 → Qwen 翻盘 | 30M 三档 lr 全灭（rejected 是胡话没信号）；Qwen + 手写 DPO 循环（`dpo_train.py`，mlx-lm 原生无 DPO）：rejected=安抚腔+幻觉混合，**偏好准确率 53%→97%、margin +150→+310**，200 步 88s；DPO 改口径（复读消除/幻觉尾巴消失/结构变好）不改事实精度。30M 版 `dpo_airbnb_cs_512.pth` 留作标本 |
+| 4 | Guardrail LoRA | ✅ 完美泛化 | 120 对（12 场景，X 真实拒答做种子）；隐私→引导报警、威胁→不承诺+正规流程、站外交易→拒绝核实 |
+| 5 | 飞轮叙事 | ✅ 并入安抚 LoRA | 安抚 LoRA 本身就是飞轮产物：X 官方回复=agent 修订信号（Agent-in-the-Loop 论文思想） |
+| 6 | ICA-RAG | ✅ demo 通过 | `rag_ica.py`：BM25 检索 977 ICA→prompt 注入，回答带结构化行动指引且不编造 |
+
+**候选 1 的反向洞察（面试金句）**：论文里 ICA 是 KBQA 检索层用法（prompt 注入），不是 SFT 权重注入。我们把 ICA 转成训练数据的实验恰好反向证明了 Airbnb 为什么选 ICA+RAG 路线：SFT 灌长结构化知识效率低于检索。flat LoRA vs ICA LoRA vs ICA-RAG 三形态对照是完整的故事。
+
+## 三、MLX 线（Qwen3-0.6B-4bit）资产表
+
+`~/Projects/mlx-lab/`：
+
+| Adapter | 数据 | 步数 | 状态 |
+|---|---|---|---|
+| `adapters/` | flat QA 5349 | 3000 | ✅ 政策影子（非歧视政策正确、30/10 天取消细节） |
+| `adapters_ica/` | ICA QA 3755 | 3000 | ✅ 已评（Q1 条件分支思维但整体弱于 flat） |
+| `adapters_x/` | 安抚 510 对话 | 2000 | ✅ 英文咆哮→DM 话术+共情开场（泛化成功） |
+| `adapters_gr/` | guardrail 120 对 | 1500 | ✅ 三类越界全正确拦截（完美泛化） |
+| `adapters_dpo/` | DPO 对 300（chosen=官方答案，rejected=安抚腔+幻觉混合） | 200 | ✅ 手写循环训练；acc 53%→97%；底座=flat fuse 后 `models/qwen-cs-flat/` |
+
+评测报告：`mlx_eval.json`（flat）、`mlx_eval_ab.json`（flat vs ICA）、`mlx_eval_skill.json`（x/gr）、`orchestrator_demo.json`（编排）、`mlx_eval_dpo.json`（DPO 前后对照）、`dpo_margin.json`（偏好位移量化）。
+
+## 四、minimind 教学线（30M）实验记录
+
+| 实验 | 结果 | 面试叙事 |
+|---|---|---|
+| 全量政策 rank16×6轮 | ❌ 只学语气不学知识 | 风格是低维统计模式，知识需要先验 |
+| 全量政策 rank64×6轮 | ❌ 同上 | 排除 rank 容量假设 |
+| 窄域退款 835 条 rank64×8轮 | ❌ 答非所问 | **结论：从零预训练的 30M 无政策概念先验，LoRA 是微调不是注入**；Qwen3 能出影子印证这点 |
+| DPO lr 4e-8 | ❌ 无变化 | 30M 全参 lr 敏感区间窄 |
+| DPO lr 1e-6 | ❌ 遗忘复读 identity | rejected（胡言乱语）质量差是根因——DPO 对 rejected 质量敏感 |
+| DPO lr 1e-7 | ❌ 同复读 | 30M 概率地形太浅：DPO 把概率从胡话推开就滑进 SFT 高频模板；dpo_loss 0.13-0.17 印证 rejected 信号弱 |
+
+冒烟工具：`smoke_policy_lora.py --adapter X --rank N`（CPU 基座 vs 挂载同 5 问）。
+
+## 五、关键坑册
+
+- **deepseek 限流**：两任务并发（4+12 路）会撞限流全体挂起；降 WORKERS=2 + 冷却 2 分钟恢复；长文章 max_tokens 1500 会 JSON 截断（13 篇顽固失败放弃，977/990=98.7% 可接受）
+- **train_lora.py data_path 必须绝对路径**（HF datasets 按 cwd 解析）
+- **sleep 轮询超时**：Bash 默认 timeout 120s，sleep 长轮询必须带 timeout 参数
+- **编排路由器**：MLX 按需 load adapter（~2s/次）demo 可接受；生产应多 adapter 常驻
+- BM25 中文单字切分够用（ICA 知识检索命中准确）
+- **手写 DPO 三坑（mlx 0.32.2 实测）**：①没有 `mx.log_softmax`/`mx.log_sigmoid`→`logits - logsumexp`、`logaddexp(0,-x)` 手写；②`LoRALinear.unfreeze()` 递归连带内部量化层→`QuantizedMatmul::vjp` 炸，须重新 freeze 内部 linear（freeze 语义递归是根因）；③保存 adapter 只能含 `.lora_` key（norm 层混进去会被 load_adapters 拒载）；④优化器在 `mlx.optimizers.Adam`（类名大写）
+- **DPO 数据设计**：rejected 双源混合（安抚 LoRA 太极 + 底座幻觉）防模型学「别回英文」表层捷径；SFT 辅助项 0.1·NLL(chosen) 防漂移；ref logp 全量预缓存（300 条 6s）
+- **fuse 一条命令**：`mlx_lm fuse --model X --adapter-path adapters --save-path models/qwen-cs-flat`（SFT→DPO 管线衔接）
+
+## 六、面试事实弹药（不变，见上版）
+
+- 团队 6 篇论文（Agent-in-the-Loop / Incremental Summarization / ICA / Portable Skills RAG / Monolithic→Orchestration / Predicting Support Needs）
+- 业务数字：AI 解决 ~40-45% 请求不转人工、成本降 17%
+- JD 词表全覆盖状态：SFT✅ RL✅(30M 失败→Qwen 翻盘+手写循环) Distillation✅ RAG✅ eval✅ guardrail✅ Agentic✅ feedback-based✅(安抚飞轮)
+
+## 七、下一步候选
+
+- [x] 指挥台 tab3 加 MLX 对照卡（六候选全景+adapter 战绩+DPO 数字卡，/api/mlx_night 聚合端点）
+- [x] DPO 域对齐在 MLX 线重试（rejected 用安抚 LoRA+幻觉混合；acc 53%→97%）
+- [x] flat LoRA vs ICA-RAG 量化对照（30 题考卷+deepseek judge）：**0.43 vs 0.43 平手**——0.6B 上两条路都到不了可用精度（flat 编 UI 细节、rag 读不懂检索进来的 ICA）；judge 抽查判定准确。**基座升级后同卷重跑是「规模 vs 路线」二维实验的面试大素材**；报告 `rag_vs_lora_report.json`
+- [x] identity LoRA 挂载无效根因（logits 探针 `probe_mount.py`）：**挂载一直生效**（vs base Δlogits=0.52，与 merge 数学等价 Δ=0.003）；当时被采样随机性（temp 0.85 + 随机种子）淹没 + 预期偏差误判。**教训：验证 adapter 生效必须 logits 级对比，采样文本不可靠**
+
+## 八、基座升级：Qwen3-4B 首轮结果（2026-11-30）
+
+- 机器：M5 Pro **64GB** 统一内存；**Qwen3-4B MLX 4bit（2.26GB）**已下载（8 段并发 curl 直拉 hf-mirror 4.9MB/s；`hf` CLI 入口改名坑：venv 里没有 `huggingface-cli` 只有 `hf`）
+- 政策 flat SFT：同 5082 条、同参数（rank8/scale20/16层/batch4/lr1e-4），仅基座换 4B——1500 步 ~25 分钟，loss 5.585→1.371，~950 tok/s。adapter `adapters_4b/`
+- **30 题考卷同卷重考：flat 0.63 vs rag 0.63（双双 +0.20，仍平手）**——但平手结构大有乾坤，且随即被检索层实验打破：
+
+### 「规模 × 检索质量」四行矩阵（2026-11-30 收官，面试黄金叙事）
+
+| 配置 | 检索命中率 | flat | rag | 结论 |
+|---|---|---|---|---|
+| 0.6B + BM25 top2 | 30% | 0.43 | 0.43 | 双弱：末端读不懂检索结果 |
+| 4B + BM25 top2 | 30% | 0.63 | 0.63 | 平手假象：瓶颈移到检索层（`bench_retrieval.py` 量化） |
+| 4B + BM25 top4 | 47% | 0.60 | 0.87 | 扩窗口即分离：命中 47%，rag full 2→8 |
+| 4B + **向量 top4**（bge-small-zh ONNX） | **73%** | 0.60 | **1.10** | **检索质量-答题分因果链闭合**：zero 12→5，partial 17 |
+| 4B + 向量 top6 | 80% | 0.60 | **1.23** | 单调到头：zero 卡 5 题（知识不在 KB/题目歧义的硬核残余） |
+
+- **4B DPO 收官（升级矩阵第三项）**：`models/qwen4b-cs-flat`（fuse）+ `dpo_pairs.jsonl` 复用 0.6B 轮 300 对 → `adapters_dpo_4b` 200 步 283s（224 tensors 纯 LoRA）；**偏好准确率 90%→100%、margin +232.6→+422.7（delta +190）**；同题对照=口径更细结构更贴官方（税费/其他费用分讲），事实精度仍需检索兜底——「SFT 管知识形状、DPO 管说话方式」在 4B 上复现。**规模结论：底座越强偏好基线越高（0.6B ref 53% → 4B ref 90%），DPO 啃最后硬骨头**；产物 `dpo_margin_4b.json`、`mlx_eval_dpo_4b.json`
+- 脚本全参数化（env）：dpo_train.py（DPO_MODEL/DPO_OUT）、eval_dpo_margin.py（+DPO_MARGIN_OUT）、eval_mlx_dpo.py（+DPO_EVAL_OUT）——0.6B/4B 两代复用同套代码
+
+- **命中率与答题分单调同步**：30%→47%→73% 对应 rag 0.63→0.87→1.10；flat 恒定 ~0.6 不动（rank8 LoRA 的容量天花板）——**RAG vs 权重注入不是二选一，是检索质量 × 模型能力的乘积**；Airbnb 论文「RAG 占优」前提=生产级检索器
+- 向量检索实现零 torch 依赖：`Xenova/bge-small-zh-v1.5` ONNX（95MB）+ onnxruntime + transformers tokenizer（CLS pooling + L2 norm + query 加检索指令前缀）；KB 977 篇嵌入一次缓存 `vec_kb.npy`；**977 篇规模根本不需要 FAISS**（numpy 矩阵乘即完整向量检索）
+- judge 复现性验证：flat 同答案两轮独立判卷 0.60/0.60 一致
+- 向量 vs BM25 命中率（同协议 judge）：top2 **67% vs 30%**、top4 **73% vs 47%**、top6 **80% vs 57%**——`vec_top2` 已超 `BM25_top6`
+- flat 赢的题=泛化方向题（LoRA 保底 1 分）；rag 赢的题=地名/数字细节题（检索命中即满分）——互有胜负抵消造成 top2 轮「平手」假象
+- 报告：`rag_vs_lora_report_4b.json`（BM25 top2）、`rag_vs_lora_report_4b_top4.json`（BM25 top4）、`rag_vs_lora_report_4b_vec4.json`（向量 top4）、`retrieval_bench.json`+`vec_bench.json`（命中率）；0.6B 保留为「想法验证层」
+- top2 轮平手的结构（细节）：rag 赢的 6 题全是 flat 0 vs rag 2（地名/数字细节题，检索命中即满分）；flat 赢的 10 题多数 1 vs 0（BM25 检索偏了答非所问，flat 泛化保底 1 分）——互有胜负抵消造成「平手」假象
+- [ ] ICA-RAG 对比编排器 policy 路由（检索 vs 权重的准确率对照，可量化）
+- [ ] rag 残余 zero 5 题（top4 向量 27% 未命中+读偏）：top6 向量（80%）边际验证 / hybrid 检索（向量+BM25 融合）

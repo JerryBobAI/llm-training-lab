@@ -1,0 +1,1629 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LLM 训练学习指挥台</title>
+<style>
+  :root {
+    --bg: #ffffff; --card: #ffffff; --border: #e2e8f0; --text: #0f172a;
+    --muted: #64748b; --accent: #0f172a; --link: #0369a1;
+    --good: #0369a1; --warn: #b45309;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: var(--bg); color: var(--text); font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; line-height: 1.7; padding-bottom: 60px; -webkit-font-smoothing: antialiased; }
+  .wrap { max-width: 960px; margin: 0 auto; padding: 24px 20px; }
+  h1 { font-size: 30px; font-weight: 700; letter-spacing: -0.02em; margin-bottom: 2px; }
+  .subtitle { color: var(--muted); font-size: 14px; margin-bottom: 22px; }
+
+  /* 三路线关系图 */
+  .roadmap { position: sticky; top: 0; z-index: 50; display: flex; align-items: stretch; gap: 0; margin-bottom: 8px; padding: 10px 0 12px; background: var(--bg); }
+  .rm-node { flex: 1; background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 10px 16px; position: relative; cursor: pointer; transition: border-color .2s, box-shadow .2s; }
+  .rm-node:hover { border-color: #94a3b8; }
+  .rm-node.active { border-color: var(--text); box-shadow: 0 1px 6px rgba(15,23,42,.08); }
+  .rm-node h3 { font-size: 15px; font-weight: 700; margin-bottom: 2px; display: flex; align-items: baseline; gap: 6px; }
+  .rm-node h3 .st { margin-left: auto; font-size: 12px; font-weight: 400; }
+  .rm-node .role { font-size: 12px; color: var(--muted); font-weight: 400; }
+  .rm-node .why { font-size: 12.5px; margin-top: 5px; color: var(--text); }
+  .rm-node .meta { font-size: 10.5px; color: var(--muted); font-family: "SF Mono", Menlo, monospace; margin-top: 5px; }
+  .rm-arrow { align-self: center; padding: 0 10px; color: var(--muted); font-size: 18px; }
+  .rm-n1 h3, .rm-n2 h3, .rm-n3 h3 { color: var(--text); }
+
+  /* tab 导航 */
+  .st.run { color: var(--link); } .st.queue { color: var(--muted); }
+  .st.idle { background:#111827; color:#fff; padding:1px 9px; border-radius:10px; font-weight:500; }
+  .pill-nav { display:inline-block; padding:3px 12px; border:1px solid #cbd5e1; border-radius:999px; font-size:11.5px; color:#334155; text-decoration:none; background:#f8fafc; }
+  .pill-nav:hover { background:#0369a1; border-color:#0369a1; color:#fff; }
+  html { scroll-behavior:smooth; }
+
+  .tabpane { display: none; }
+  .tabpane.active { display: block; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 24px 26px; margin-bottom: 22px; }
+  .card.bare { background: none; border: none; padding: 12px 0 0; }
+  .card h2 { font-size: 19px; font-weight: 700; letter-spacing: -0.01em; margin-bottom: 8px; }
+  .lead { color: var(--muted); font-size: 13.5px; margin-bottom: 12px; }
+  .badge { display: inline-block; font-size: 11.5px; border: 1px solid var(--border); color: var(--muted); border-radius: 8px; padding: 1px 9px; margin-left: 8px; vertical-align: middle; font-weight: 400; }
+  .b-teach { background: #fff; } .b-eng { background: #fff; } .b-warn { background: #fff; }
+  .tip { background: #f8fafc; border-left: 2px solid #cbd5e1; border-radius: 0 8px 8px 0; padding: 10px 14px; font-size: 13.5px; margin: 10px 0; }
+  .tip b { color: var(--text); }
+  .warn-tip { border-left-color: var(--warn); } .warn-tip b { color: var(--warn); }
+  .good-tip { border-left-color: var(--link); } .good-tip b { color: var(--link); }
+  code { background: #f1f5f9; padding: 1px 6px; border-radius: 4px; font-size: 12.5px; color: var(--text); }
+  pre.cmd { background: #0f172a; color: #e2e8f0; border-radius: 12px; padding: 16px 18px; font-size: 12.5px; overflow-x: auto; font-family: "SF Mono", Menlo, monospace; margin: 10px 0; }
+  table.cmp { width: 100%; border-collapse: collapse; font-size: 13px; margin: 10px 0; }
+  table.cmp th, table.cmp td { border: 1px solid var(--border); padding: 7px 10px; text-align: left; }
+  table.cmp th { background: #f8fafc; font-weight: 600; }
+
+  /* 触发按钮 + 结果区 */
+  .actions { display: flex; gap: 10px; flex-wrap: wrap; margin: 12px 0; }
+  .actions button { background: var(--text); color: #fff; border: none; border-radius: 10px; padding: 8px 16px; cursor: pointer; font-size: 13px; transition: background .2s; }
+  .actions button:hover { background: #334155; }
+  .actions button.sec { background: #fff; color: var(--text); border: 1px solid #cbd5e1; }
+  .actions button.sec:hover { border-color: var(--text); background: #fff; }
+  .actions button:disabled { opacity: .5; cursor: not-allowed; }
+  .actions button:disabled.sec { opacity: .45; background: #f1f5f9; }
+  button.btn-busy::after { content: "···"; display: inline-block; width: 2.1em; margin-left: 2px; text-align: left; animation: dotswipe 1.2s linear infinite; }
+  /* 等待依赖任务结束（排队中）：纯灰化，无点点点——点点点只属于正在干活的按钮 */
+  button.btn-wait { opacity: .45; cursor: not-allowed; }
+  @keyframes dotswipe { 0% { clip-path: inset(0 2.1em 0 0); } 25% { clip-path: inset(0 1.4em 0 0); } 50% { clip-path: inset(0 .7em 0 0); } 75% { clip-path: inset(0 0 0 0); } 100% { clip-path: inset(0 2.1em 0 0); } }
+  .result-box { background: #f8fafc; border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; font-family: "SF Mono", Menlo, monospace; font-size: 12.5px; white-space: pre-wrap; word-break: break-all; max-height: 340px; overflow-y: auto; }
+  .stat-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-top: 8px; }
+  .stat { background: #f8fafc; border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; }
+  .stat .k { color: var(--muted); font-size: 12px; }
+  .stat .v { font-size: 18px; font-weight: 600; font-family: "SF Mono", Menlo, monospace; }
+  iframe.frame { width: 100%; height: 1560px; border: none; border-radius: 14px; background: var(--card); }
+
+  /* 迭代记录 */
+  .notes { font-size: 13px; }
+  .notes h3 { color: var(--text); margin: 12px 0 4px; font-weight: 700; }
+  .notes table { border-collapse: collapse; font-size: 12.5px; margin: 8px 0; }
+  .notes td, .notes th { border: 1px solid var(--border); padding: 5px 9px; }
+  .notes code { font-family: "SF Mono", Menlo, monospace; }
+  .note-card { border: 1px solid var(--border); border-radius: 12px; margin-bottom: 10px; overflow: hidden; background: #fff; }
+  .note-head { width: 100%; display: flex; align-items: center; gap: 10px; padding: 11px 16px; background: #fff; border: none; cursor: pointer; font-size: 13.5px; text-align: left; }
+  .note-head:hover { background: #f8fafc; }
+  .note-head .nt { flex: 1; font-weight: 600; color: var(--text); }
+  .note-head .nd { color: var(--muted); font-size: 12px; }
+  .note-head .chev { color: var(--muted); transition: transform .2s; }
+  .note-card.open .chev { transform: rotate(90deg); }
+  .note-body { padding: 4px 16px 14px; border-top: 1px solid var(--border); display: none; }
+  .note-card.open .note-body { display: block; }
+  #notes-more { margin-top: 12px; padding: 7px 16px; font-size: 13px; font-weight: 500; background: var(--accent); color: #fff; border: none; border-radius: 8px; cursor: pointer; }
+  #notes-more:hover { opacity: .85; }
+  .mem-note { font-size: 11.5px; color: var(--muted); margin: 0 2px 16px; }
+  .mem-note b { color: var(--text); }
+  /* ── 原理图解概念卡（diagram-design 皮肤：个人站色） ── */
+  .dg-card { border: 1px solid var(--border); border-radius: 8px; padding: 16px 18px 14px; margin-bottom: 14px; background: #fff; }
+  .dg-card h4 { font-size: 14px; font-weight: 700; margin: 0 0 2px; letter-spacing: -0.01em; }
+  .dg-card h4 .dg-tag { font-family: "SF Mono", Menlo, monospace; font-size: 10.5px; font-weight: 500; color: var(--muted); margin-left: 8px; letter-spacing: 0.04em; }
+  .dg-card svg { width: 100%; height: auto; display: block; margin: 10px 0 4px; }
+  .dg-ana { border-left: 2px solid #0369a1; padding: 2px 0 2px 12px; margin: 8px 0 10px; color: var(--muted); font-size: 12.5px; line-height: 1.6; }
+  .dg-ana b { color: var(--text); font-weight: 600; }
+  .dg-card details { margin-top: 4px; }
+  .dg-card summary { cursor: pointer; color: var(--link); font-size: 12px; user-select: none; list-style: none; }
+  .dg-card summary::-webkit-details-marker { display: none; }
+  .dg-card summary::before { content: '▸'; display: inline-block; margin-right: 5px; transition: transform .15s; }
+  .dg-card details[open] summary::before { transform: rotate(90deg); }
+  .dg-card details .dg-body { margin-top: 8px; font-size: 12.5px; line-height: 1.7; color: var(--text); border-top: 1px dashed var(--border); padding-top: 8px; }
+  .dg-body pre { background: #f8fafc; border: 1px solid var(--border); border-radius: 6px; padding: 9px 12px; font-family: "SF Mono", Menlo, monospace; font-size: 11px; line-height: 1.6; overflow-x: auto; margin: 8px 0; white-space: pre; }
+  .dg-body pre b { color: #0369a1; }
+  .dg-body p { margin: 6px 0; }
+  /* SVG 动画：注意力连线逐条点亮 */
+  @keyframes dgDraw { to { stroke-dashoffset: 0; } }
+  @keyframes dgPulse { 0%,100% { opacity: 1; } 50% { opacity: .35; } }
+  .dg-line { stroke-dasharray: 200; stroke-dashoffset: 200; animation: dgDraw .6s ease forwards; animation-play-state: paused; }
+  .dg-play .dg-line { animation-play-state: running; }
+  .dg-cur { animation: dgPulse 1.2s ease infinite; }
+  .dg-play-btn { font: 500 12px/-1 -apple-system, sans-serif; padding: 5px 14px; background: #fff; color: var(--text); border: 1px solid var(--border); border-radius: 6px; cursor: pointer; margin: 6px 0 2px; }
+  .dg-play-btn:hover { border-color: #94a3b8; }
+  .dg-play-btn.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+  /* 训练循环五步：JS 高亮驱动 */
+  .tl-node { transition: all .25s; }
+  .tl-node.on rect { stroke: #0369a1; fill: #f0f9ff; }
+  .tl-node.on text { fill: #0369a1; }
+  .footer-tip { text-align: center; color: var(--muted); font-size: 12.5px; padding: 10px 0 0; }
+  /* ── minimind 观察室内嵌块（原 dashboard.html） ── */
+  .grid2 { display: grid; grid-template-columns: 1fr 300px; gap: 18px; align-items: stretch; }
+  @media (max-width: 900px) { .grid2 { grid-template-columns: 1fr; } }
+  .chart { height: 300px; }
+  .evo-card { background: #f8fafc; border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; margin-bottom: 12px; }
+  .evo-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+  .evo-src { font-size: 12px; color: var(--muted); }
+  .badge.raw { background: #fbf5ee; color: #9a5b13; border-color: #e7d8c0; }
+  .evo-text { font-family: "SF Mono", Menlo, monospace; font-size: 13px; color: var(--text); word-break: break-all; }
+  .evo-text .noise { color: #b45309; }
+  .prompt-sel { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+  .prompt-sel button { background: #f7f9fc; color: var(--text); border: 1px solid var(--border); border-radius: 20px; padding: 6px 14px; cursor: pointer; font-size: 13px; }
+  .prompt-sel button.active { background: var(--text); border-color: var(--text); color: #fff; }
+  .glossary { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+  .g-item { background: #f8fafc; border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .g-item b { color: var(--accent); font-size: 14px; }
+  .g-item details { margin-top: 8px; }
+  .g-item summary { cursor: pointer; color: var(--accent); font-size: 12.5px; user-select: none; list-style: none; }
+  .g-item summary::-webkit-details-marker { display: none; }
+  .g-item summary::before { content: '▸'; display: inline-block; margin-right: 5px; transition: transform .15s; }
+  .g-item details[open] summary::before { transform: rotate(90deg); }
+  .g-detail { margin-top: 8px; font-size: 12.5px; border-top: 1px dashed var(--border); padding-top: 8px; }
+  .g-detail p { margin: 6px 0; }
+  .g-detail b { color: var(--accent); }
+  .g-detail i { color: var(--muted); }
+  .footer-tip { text-align: center; color: var(--muted); font-size: 12.5px; padding: 10px 0 0; }
+</style>
+<link rel="stylesheet" href="hljs-github.min.css">
+<script src="echarts.min.js"></script>
+<script src="data.js"></script>
+<script src="highlight.min.js"></script>
+</head>
+<body>
+<div class="wrap">
+  <h1>LLM 训练学习指挥台</h1>
+  <p class="subtitle">三条路线 · 一个网页：看原理 → 跑实验 → 记迭代 · <span id="updated"></span></p>
+
+  <!-- 三路线导航：sticky header，点击卡片切换 tab -->
+  <div class="roadmap">
+    <div class="rm-node rm-n1 active" id="tabbtn1" onclick="showTab(1)" title="进程 RSS 实测 133MB；10.65M 模型 + MPS 缓存池，总占用约 0.3GB">
+      <h3>① nanoGPT <span class="role">Karpathy · ~330 行</span><span class="st queue" id="st1">排队</span></h3>
+      <div class="why"><b>原理源头</b>：看穿 GPT 架构最小形态</div>
+      <div class="meta">英文 · 字符级 · Shakespeare · ≈0.3GB</div>
+    </div>
+    <div class="rm-arrow">→</div>
+    <div class="rm-node rm-n2" id="tabbtn2" onclick="showTab(2)" title="进程 RSS ~190MB；30M 模型，MPS 缓存池长跑缓慢增长，实测量到 +5GB/4.5h">
+      <h3>② minimind <span class="role">全链路 · 中文</span><span class="st run" id="st2">跑着</span></h3>
+      <div class="why"><b>教学全链路</b>：tokenizer→预训练→SFT→对齐</div>
+      <div class="meta">30M 教学模型 · ≈2GB+</div>
+    </div>
+    <div class="rm-arrow">→</div>
+    <div class="rm-node rm-n3" id="tabbtn3" onclick="showTab(3)" title="冒烟实测峰值内存 0.38GB（Qwen3-0.6B-4bit + LoRA）">
+      <h3>③ MLX-LM <span class="role">Apple 官方 · Mac 原生</span><span class="st queue" id="st3">排队</span></h3>
+      <div class="why"><b>工程落地</b>：LoRA 微调真实底座，产出的模型真的能用</div>
+      <div class="meta">Qwen3-0.6B · ≈0.4GB</div>
+    </div>
+  </div>
+  <p class="mem-note">内存为实测量级；GPU 只有一块且是瓶颈，<b>无法并行加速</b>——两个训练同时开只会互相拖慢（实测并行 40 分钟 nanoGPT 只推进 19.7 秒），所以<b>一次只跑一个</b>，其余排队。</p>
+
+  <!-- ══════ Tab 1: nanoGPT ══════ -->
+  <div class="tabpane active" id="pane1">
+    <div class="card">
+      <h2>① nanoGPT —— 把一个 GPT 看穿 <span class="badge b-teach">原理源头</span></h2>
+      <p class="lead">Karpathy（前 Tesla AI 总监 / OpenAI 创始成员）的极简实现：<code>model.py</code> 330 行 + <code>train.py</code> 336 行，只做一件事——从零预训练。</p>
+      <div class="tip"><b>为什么已有 minimind 还要看它</b>：minimind 也是纯 PyTorch，但带了 tokenizer/对话模板/对齐等完整工程；nanoGPT 更"裸"——它的 model.py 是所有 decoder-only 大模型（GPT/Qwen/LLaMA）的<b>公共骨架</b>。读懂这 330 行，再看任何 LLM 源码都只剩"工程加料"。</div>
+      <div class="tip"><b>本次复现配置</b>：Shakespeare 字符级——把莎士比亚全部作品（1MB 文本）当教材，词表只有 <b>65 个字符</b>（26 字母+标点等），每个字母就是一个 token。模型 10.65M 参数，任务是"学莎士比亚的字母接龙"。这是 nanoGPT 官方的入门实验，社区公认的最小完整复现。</div>
+    </div>
+    <div class="card">
+      <h2>冒烟实测（M5 Pro · 已通过）</h2>
+      <p class="lead">2026-11-29 实跑 20 步的验证结果——三条路线里第一条真正"从零复现"的管线。</p>
+      <div class="stat-row">
+        <div class="stat"><div class="k">参数量</div><div class="v">10.65M</div></div>
+        <div class="stat"><div class="k">词表</div><div class="v">65</div><div class="s" style="font-size:12px;color:var(--muted)">字符级 vs minimind 6400</div></div>
+        <div class="stat"><div class="k">速度</div><div class="v">~130ms/步</div></div>
+        <div class="stat"><div class="k">20 步 loss</div><div class="v">4.28 → 2.77</div></div>
+      </div>
+      <div class="good-tip" style="margin-top:12px"><b>口径对比</b>：起点 4.28 ≈ ln(65)≈4.17（65 选 1 瞎猜的水平）——和 minimind 起点 ln(6400)≈8.76 完全同构，只是词表小。20 步就能降到 2.77 说明字符级任务学得飞快。loss 降到 ~1.5 时就能生成"像莎士比亚"的文本。</div>
+      <div class="tip warn-tip"><b>MPS 适配记录</b>（面试素材：同一个坑在两个代码库里修了两遍）：
+        <div style="margin-top:6px">① <code>device_type</code> 只认 cuda，MPS 会被归到 cpu 分支丢掉 autocast —— <b>改成三段判断</b></div>
+        <div style="margin-top:4px">② GradScaler 在 MPS 有 torch 2.6 float64 bug —— <b>只对 CUDA 启用</b></div>
+        <div style="margin-top:4px">③ fp16 在 MPS 会发散 —— <b>强制 bf16</b>。与 minimind 修法逐字相同。</div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>触发正式复现</h2>
+      <p class="lead">5000 步完整训练（Karpathy 官方配方，预计 30~60 分钟）。同一套配方可以换语料——已备好<b>唐诗三百首版</b>（320 首 char-level · 词表 2553 · 简体）和<b>全唐诗版</b>（57,435 首 · 449 万字 · 词表 9,272 · 30000 步约 2.5 小时）。GPU 串行铁律：一次只跑一个。</p>
+      <div class="actions">
+        <button id="ng-train-btn" onclick="runNg(this, 'nanogpt_train')">触发 5000 步正式训练（莎士比亚）</button>
+        <button id="ng-sample-btn" class="sec" onclick="runNg(this, 'nanogpt_sample')">生成莎士比亚文本</button>
+        <button onclick="runNg(this, 'nanogpt_tangshi_train')">触发唐诗三百首 400 步</button>
+        <button class="sec" onclick="runNg(this, 'nanogpt_tangshi_sample')">生成唐诗</button>
+        <button onclick="runNg(this, 'quantangshi_train')">触发全唐诗 6000 步（约 50 分钟）</button>
+        <button class="sec" onclick="runNg(this, 'quantangshi_sample')">生成全唐诗</button>
+      </div>
+      <div class="result-box" id="ng-result" style="display:none"></div>
+      <script>
+      async function runNg(btn, key) {
+        markBtn(btn, 'busy');
+        const box = document.getElementById('ng-result');
+        const r = await fetch('/api/run', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({key}) });
+        const j = await r.json();
+        if (!r.ok) {
+          if (r.status === 409) {
+            // 已有任务在跑：不弹窗、不改文字。跑着的正是这个任务→busy（点点点）；
+            // 还没轮到它（如训练中点生成）→wait（纯灰化）。滚到 log 区直接看实时输出。
+            const s = await (await fetch('/api/status')).json();
+            markBtn(btn, s.job.key === key ? 'busy' : 'wait');
+            box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            pollJob(btn);
+          } else {
+            alert('触发失败: ' + (j.error || r.status));
+            markBtn(btn, null);
+          }
+          return;
+        }
+        box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        const t = setInterval(async () => {
+          const s = await (await fetch('/api/status')).json();
+          if (key.startsWith('nanogpt_')) {
+            const lg = await (await fetch('/api/joblog?key=' + key)).json();
+            if (lg.tail && lg.tail.length) box.textContent = lg.tail.join('\n');
+          }
+          if (s.job.key === null) { clearInterval(t); markBtn(btn, null); }
+        }, 3000);
+      }
+      </script>
+    </div>
+    <div class="card">
+      <h2>源码导读 —— 五个片段看穿一个 GPT</h2>
+      <p class="lead">行号对应 <code>~/Projects/nanogpt</code> 的真实代码（已拉到本地，可对照打开）。先看图建立直觉，再展开读细节。</p>
+
+      <div class="dg-card">
+        <h4>① 注意力的全部：只能往左看 <span class="dg-tag">model.py:29-75 · CausalSelfAttention</span></h4>
+        <svg class="dg-play" viewBox="0 0 640 156" font-family="-apple-system,sans-serif">
+          <defs>
+            <marker id="dga" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0,8 3,0 6" fill="#0369a1"/></marker>
+            <marker id="dgm" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0,8 3,0 6" fill="#94a3b8"/></marker>
+          </defs>
+          <text x="320" y="20" text-anchor="middle" font-size="12.5" fill="#64748b">第 5 个词正在预测下一个 —— 它能看的词，只有它自己和左边的（<tspan fill="#0369a1" font-weight="600">causal mask</tspan>）</text>
+          <!-- 注意力弧线（先画线后画框）：从当前词到左侧 4 词 -->
+          <g fill="none" stroke="#0369a1" stroke-width="1.5" marker-end="url(#dga)">
+            <path class="dg-line" style="animation-delay:.05s" d="M 466 113 Q 431 66 396 112"/>
+            <path class="dg-line" style="animation-delay:.3s" d="M 476 112 Q 386 52 296 112"/>
+            <path class="dg-line" style="animation-delay:.55s" d="M 488 110 Q 341 40 196 112"/>
+            <path class="dg-line" style="animation-delay:.8s" d="M 500 112 Q 298 28 96 112"/>
+          </g>
+          <!-- 被 mask 挡住的右侧（虚框） -->
+          <rect x="546" y="116" width="62" height="30" rx="4" fill="none" stroke="#cbd5e1" stroke-width="1" stroke-dasharray="4,3"/>
+          <text x="577" y="135" text-anchor="middle" font-size="11" fill="#94a3b8" font-family="'SF Mono',Menlo,monospace">未来</text>
+          <!-- token 框 -->
+          <g font-family="'SF Mono',Menlo,monospace" font-size="14" text-anchor="middle">
+            <g><rect x="48" y="114" width="72" height="30" rx="5" fill="#fff" stroke="#cbd5e1"/><text x="84" y="134" fill="#0f172a">$</text></g>
+            <g><rect x="148" y="114" width="72" height="30" rx="5" fill="#fff" stroke="#cbd5e1"/><text x="184" y="134" fill="#0f172a">&amp;</text></g>
+            <g><rect x="248" y="114" width="72" height="30" rx="5" fill="#fff" stroke="#cbd5e1"/><text x="284" y="134" fill="#0f172a">?</text></g>
+            <g><rect x="348" y="114" width="72" height="30" rx="5" fill="#fff" stroke="#cbd5e1"/><text x="384" y="134" fill="#0f172a">.</text></g>
+            <g><rect x="452" y="114" width="72" height="30" rx="5" fill="#f0f9ff" stroke="#0369a1"/><text x="488" y="134" fill="#0369a1" font-weight="600">!</text></g>
+          </g>
+        </svg>
+        <div class="dg-ana"><b>类比</b>：开会引用发言——你只能引用自己和之前同事说过的话，后面的人还没开口，引用不了。这就是「自回归」的物理实现。</div>
+        <details><summary>代码细节（点开对照源码）</summary><div class="dg-body">
+          <p>手写版 forward（<code>model.py:40-75</code>，去掉 dropout 等干扰项后的骨架）——每一行都对应上图的一个部件：</p>
+          <pre>q, k, v = self.c_attn(x).split(self.n_embd, dim=2)  <b># 一步矩阵乘，全员三件套</b>
+att = (q @ k.transpose(-2, -1)) * (1.0 / math.sqrt(hs))  <b># 每个词给左边每个词打分</b>
+att = att.masked_fill(self.bias[:,:,:T,:T] == 0, float('-inf'))  <b># 盖住「未来」（图上的虚框）</b>
+att = F.softmax(att, dim=-1)                        <b># 分数变百分比，加起来=1</b>
+y = att @ v                                         <b># 按百分比加权汇总 = 弧线的意义</b></pre>
+          <p><b>实际训练跑的是 Flash Attention</b>（L64）：<code>F.scaled_dot_product_attention(q, k, v, is_causal=True)</code>——上面手写四步的融合实现，数学完全等价，但在一个 CUDA/Metal 核里算完，快很多。<code>is_causal=True</code> 就是"只能往左看"。<b>与 minimind 对照</b>：minimind 的 attention 同样调 <code>scaled_dot_product_attention</code>，两个代码库在这里逐字同构。</p>
+        </div></details>
+      </div>
+
+      <div class="dg-card">
+        <h4>② Transformer 一层：交流、思考、底稿 <span class="dg-tag">model.py:94-116 · Block</span></h4>
+        <svg viewBox="0 0 640 380" font-family="-apple-system,sans-serif">
+          <!-- ═══ 左半：放大看一层 ═══ -->
+          <text x="180" y="16" text-anchor="middle" font-size="11.5" fill="#64748b">x（词向量序列）</text>
+          <!-- 一层边界（虚线框） + 残差捷径（先画线） -->
+          <rect x="70" y="42" width="220" height="272" rx="8" fill="none" stroke="#94a3b8" stroke-width="1" stroke-dasharray="5,4"/>
+          <g fill="none" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="5,4">
+            <path d="M 174 32 L 92 32 Q 84 32 84 40 L 84 150 Q 84 158 92 158 L 163 158" marker-end="url(#dgm)"/>
+            <path d="M 174 172 L 92 172 Q 84 172 84 180 L 84 283 Q 84 291 92 291 L 163 291" marker-end="url(#dgm)"/>
+          </g>
+          <text x="64" y="112" text-anchor="end" font-size="10.5" fill="#64748b">残差捷径</text>
+          <!-- 主链箭头 -->
+          <g fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#dgm)">
+            <path d="M 180 20 L 180 50"/>
+            <path d="M 180 80 L 180 92"/>
+            <path d="M 180 130 L 180 143"/>
+            <path d="M 180 171 L 180 183"/>
+            <path d="M 180 213 L 180 225"/>
+            <path d="M 180 263 L 180 276"/>
+            <path d="M 180 304 L 180 326"/>
+          </g>
+          <!-- 一层内部节点 -->
+          <g font-size="12" text-anchor="middle" font-weight="600">
+            <rect x="115" y="52" width="130" height="28" rx="6" fill="#fff" stroke="#0f172a"/><text x="180" y="70" fill="#0f172a">LayerNorm</text>
+            <rect x="100" y="94" width="160" height="36" rx="6" fill="#f0f9ff" stroke="#0369a1"/><text x="180" y="116" fill="#0369a1">Attention（交流）</text>
+            <circle cx="180" cy="158" r="13" fill="#fff" stroke="#0f172a"/><text x="180" y="163" font-size="14" fill="#0f172a">+</text>
+            <rect x="115" y="185" width="130" height="28" rx="6" fill="#fff" stroke="#0f172a"/><text x="180" y="203" fill="#0f172a">LayerNorm</text>
+            <rect x="100" y="227" width="160" height="36" rx="6" fill="#f0f9ff" stroke="#0369a1"/><text x="180" y="249" fill="#0369a1">MLP（思考）</text>
+            <circle cx="180" cy="291" r="13" fill="#fff" stroke="#0f172a"/><text x="180" y="296" font-size="14" fill="#0f172a">+</text>
+          </g>
+          <text x="180" y="344" text-anchor="middle" font-size="11.5" fill="#64748b">x′（传给下一层）</text>
+          <text x="180" y="366" text-anchor="middle" font-size="10.5" fill="#64748b">虚线框内 = 一层的全部（Block）</text>
+          <!-- ═══ 右半：同一层叠 N 次 ═══ -->
+          <text x="500" y="16" text-anchor="middle" font-size="12" fill="#64748b">这样的一层，向上叠 N 次</text>
+          <g text-anchor="middle">
+            <text x="500" y="44" font-size="11" fill="#64748b" font-family="'SF Mono',Menlo,monospace">x</text>
+            <rect x="430" y="62" width="140" height="30" rx="6" fill="#fff" stroke="#0f172a"/><text x="500" y="81" font-size="12" font-weight="600" fill="#0f172a">层 Block</text>
+            <rect x="430" y="106" width="140" height="30" rx="6" fill="#fff" stroke="#0f172a"/><text x="500" y="125" font-size="12" font-weight="600" fill="#0f172a">层 Block</text>
+            <rect x="430" y="150" width="140" height="30" rx="6" fill="#fff" stroke="#0f172a"/><text x="500" y="169" font-size="12" font-weight="600" fill="#0f172a">层 Block</text>
+            <text x="500" y="196" font-size="13" fill="#94a3b8">⋮</text>
+            <rect x="430" y="206" width="140" height="30" rx="6" fill="#fff" stroke="#94a3b8" stroke-dasharray="5,4"/><text x="500" y="225" font-size="12" font-weight="600" fill="#64748b">层 Block</text>
+          </g>
+          <g fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#dgm)">
+            <path d="M 500 50 L 500 60"/>
+            <path d="M 500 92 L 500 104"/>
+            <path d="M 500 136 L 500 148"/>
+            <path d="M 500 236 L 500 252"/>
+          </g>
+          <text x="500" y="270" text-anchor="middle" font-size="11" fill="#64748b">输出 → 预测下一个词</text>
+          <text x="500" y="298" text-anchor="middle" font-size="12" fill="#0369a1" font-weight="600">minimind ×8（正在训）</text>
+          <text x="500" y="318" text-anchor="middle" font-size="11" fill="#94a3b8">GPT-2 ×12 · GPT-3 ×96</text>
+        </svg>
+        <div class="dg-ana"><b>类比</b>：标准层楼房——每层干的事一模一样：开会交流（attention）→ 回工位独自消化（MLP）→ 底稿永不被覆盖（残差）。层间箭头就是楼梯：上一层的产出原样进下一层，一层一层往上加深理解。minimind 是 8 层小楼，GPT-2 是 12 层，GPT-3 175B 是 96 层。</div>
+        <details><summary>代码细节（点开对照源码）</summary><div class="dg-body">
+          <p>左图那一层的全部代码（<code>model.py:94-116</code> class Block 真源码）：</p>
+          <pre>class Block(nn.Module):
+    def __init__(self, config):
+        super().__init__()
+        self.ln_1 = nn.LayerNorm(config.n_embd)
+        self.attn  = CausalSelfAttention(config)
+        self.ln_2 = nn.LayerNorm(config.n_embd)
+        self.mlp   = MLP(config)
+
+    def forward(self, x):
+        x = x + self.attn(self.ln_1(x))   <b># 交流，底稿保留</b>
+        x = x + self.mlp(self.ln_2(x))    <b># 思考，底稿保留</b>
+        return x</pre>
+          <p>所谓「叠 N 层」，代码里就是一个 for 循环（GPT 主体的 forward）：</p>
+          <pre>for block in self.transformer.h:   <b># h = 所有层的列表</b>
+    x = block(x)                   <b># 上一层输出 = 下一层输入</b></pre>
+          <p><b>与 minimind 对照</b>：结构逐字同构，唯一差异是 norm 用 LayerNorm（nanoGPT）还是 RMSNorm（minimind/Qwen/LLaMA 流派）——一个减均值一个不减，纯流派之争。</p>
+        </div></details>
+      </div>
+
+      <div class="dg-card">
+        <h4>③ 训练循环五步曲 <span class="dg-tag">train.py:296-312 · 训练一步的全部</span></h4>
+        <button class="dg-play-btn" onclick="tlPlay(this)">播放一步训练</button>
+        <svg viewBox="0 0 640 190" font-family="-apple-system,sans-serif">
+          <text x="320" y="18" text-anchor="middle" font-size="12.5" fill="#64748b">训练一步 = 五个动作，<tspan fill="#0369a1" font-weight="600">所有</tspan>深度学习框架的训练循环都是它的变体</text>
+          <!-- 回环（虚线，先画） -->
+          <path d="M 544 112 L 544 140 Q 544 148 536 148 L 80 148 Q 72 148 72 140 L 72 116" fill="none" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#dgm)"/>
+          <text x="308" y="166" text-anchor="middle" font-size="10.5" fill="#64748b" font-family="'SF Mono',Menlo,monospace">zero_grad：清空梯度，进入下一步</text>
+          <!-- 节点间箭头 -->
+          <g fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#dgm)">
+            <path d="M 124 88 L 134 88"/><path d="M 242 88 L 252 88"/><path d="M 360 88 L 370 88"/><path d="M 478 88 L 488 88"/>
+          </g>
+          <!-- 五节点 -->
+          <g text-anchor="middle">
+            <g class="tl-node"><rect x="20" y="64" width="104" height="46" rx="6" fill="#fff" stroke="#0f172a"/><text x="72" y="84" font-size="12" font-weight="600" fill="#0f172a">① 前向传播</text><text x="72" y="100" font-size="9.5" fill="#64748b" font-family="'SF Mono',Menlo,monospace">model(X, Y)</text></g>
+            <g class="tl-node"><rect x="138" y="64" width="104" height="46" rx="6" fill="#fff" stroke="#0f172a"/><text x="190" y="84" font-size="12" font-weight="600" fill="#0f172a">② 算 loss</text><text x="190" y="100" font-size="9.5" fill="#64748b" font-family="'SF Mono',Menlo,monospace">cross_entropy</text></g>
+            <g class="tl-node"><rect x="256" y="64" width="104" height="46" rx="6" fill="#fff" stroke="#0f172a"/><text x="308" y="84" font-size="12" font-weight="600" fill="#0f172a">③ 反向传播</text><text x="308" y="100" font-size="9.5" fill="#64748b" font-family="'SF Mono',Menlo,monospace">loss.backward()</text></g>
+            <g class="tl-node"><rect x="374" y="64" width="104" height="46" rx="6" fill="#fff" stroke="#0f172a"/><text x="426" y="84" font-size="12" font-weight="600" fill="#0f172a">④ 梯度裁剪</text><text x="426" y="100" font-size="9.5" fill="#64748b" font-family="'SF Mono',Menlo,monospace">clip_grad_norm_</text></g>
+            <g class="tl-node"><rect x="492" y="64" width="104" height="46" rx="6" fill="#fff" stroke="#0f172a"/><text x="544" y="84" font-size="12" font-weight="600" fill="#0f172a">⑤ 更新参数</text><text x="544" y="100" font-size="9.5" fill="#64748b" font-family="'SF Mono',Menlo,monospace">optimizer.step()</text></g>
+          </g>
+        </svg>
+        <div class="dg-ana"><b>类比</b>：做一道题（前向）→ 对答案（loss）→ 订正错误（反向）→ 划掉改过头的重点（裁剪防爆）→ 更新错题本（更新参数）→ 草稿清空，做下一道。</div>
+        <details><summary>代码细节（点开对照源码）</summary><div class="dg-body">
+          <p>训练一步的真代码（<code>train.py:296-312</code>，去掉 DDP/日志后的骨架）：</p>
+          <pre>with ctx:                                       <b># bf16 混合精度上下文</b>
+    logits, loss = model(X, Y)                  <b># ①② 前向传播 + 算 loss</b>
+    loss = loss / gradient_accumulation_steps   <b># 攒 8 步的 loss 取平均</b>
+scaler.scale(loss).backward()                   <b># ③ 反向传播算梯度</b>
+torch.nn.utils.clip_grad_norm_(model.parameters(), grad_clip)  <b># ④ 裁剪防爆</b>
+scaler.step(optimizer); scaler.update()         <b># ⑤ 更新参数</b>
+optimizer.zero_grad(set_to_none=True)           <b># 清空梯度，进入下一步（图上的回环虚线）</b></pre>
+          <p><b>对照 minimind</b>：<code>train_pretrain.py</code> 的训练循环逐行同构——<code>res = model(input_ids, labels)</code> → <code>loss.backward()</code> → <code>clip_grad_norm_</code> → <code>scaler.step/optimizer.step</code>。我们修的三行 MPS 适配就改在这个循环的 ctx 和 scaler 上（见 tab 顶部的 MPS 适配记录）。</p>
+        </div></details>
+      </div>
+
+      <div class="dg-card">
+        <h4>④ 哪些参数要正则 <span class="dg-tag">model.py:263 · configure_optimizers</span></h4>
+        <svg viewBox="0 0 640 150" font-family="-apple-system,sans-serif">
+          <text x="320" y="18" text-anchor="middle" font-size="12.5" fill="#64748b">weight decay 只给<tspan fill="#0369a1" font-weight="600">有形状的参数</tspan>——矩阵要"减肥"，旋钮不用</text>
+          <!-- 左：2D 矩阵 4×4 -->
+          <g fill="#fff" stroke="#0369a1" stroke-width="0.9">
+            <rect x="70" y="44" width="18" height="18" rx="3"/><rect x="92" y="44" width="18" height="18" rx="3"/><rect x="114" y="44" width="18" height="18" rx="3"/><rect x="136" y="44" width="18" height="18" rx="3"/>
+            <rect x="70" y="66" width="18" height="18" rx="3"/><rect x="92" y="66" width="18" height="18" rx="3"/><rect x="114" y="66" width="18" height="18" rx="3"/><rect x="136" y="66" width="18" height="18" rx="3"/>
+            <rect x="70" y="88" width="18" height="18" rx="3"/><rect x="92" y="88" width="18" height="18" rx="3"/><rect x="114" y="88" width="18" height="18" rx="3"/><rect x="136" y="88" width="18" height="18" rx="3"/>
+          </g>
+          <text x="112" y="128" text-anchor="middle" font-size="11" fill="#334155" font-weight="600">2D 权重矩阵 · decay</text>
+          <text x="112" y="143" text-anchor="middle" font-size="9.5" fill="#64748b" font-family="'SF Mono',Menlo,monospace">c_attn / mlp 权重</text>
+          <!-- 分隔 -->
+          <line x1="330" y1="40" x2="330" y2="126" stroke="#cbd5e1" stroke-width="1" stroke-dasharray="4,3"/>
+          <!-- 右：1D 长条 -->
+          <g font-size="10" fill="#64748b" font-family="'SF Mono',Menlo,monospace">
+            <text x="392" y="58">bias</text>
+            <text x="392" y="90">norm gain</text>
+          </g>
+          <rect x="392" y="62" width="130" height="10" rx="3" fill="#f8fafc" stroke="#94a3b8" stroke-width="0.9"/>
+          <rect x="392" y="94" width="86" height="10" rx="3" fill="#f8fafc" stroke="#94a3b8" stroke-width="0.9"/>
+          <text x="470" y="128" text-anchor="middle" font-size="11" fill="#334155" font-weight="600">1D 旋钮 · 不 decay</text>
+          <text x="470" y="143" text-anchor="middle" font-size="9.5" fill="#64748b" font-family="'SF Mono',Menlo,monospace">只有平移缩放作用</text>
+        </svg>
+        <div class="dg-ana"><b>类比</b>：减肥是给"有肉"的（矩阵里几万个参数互相牵扯），一个数的旋钮（bias/norm 缩放）没肉可减。</div>
+        <details><summary>代码细节（点开对照源码）</summary><div class="dg-body">
+          <p>分组逻辑的真代码（<code>model.py:263-273</code> configure_optimizers）：</p>
+          <pre>param_dict = {pn: p for pn, p in self.named_parameters()}
+decay_params   = [p for n, p in param_dict.items() if p.dim() &gt;= 2]  <b># 2D：矩阵，要减肥</b>
+nodecay_params = [p for n, p in param_dict.items() if p.dim() &lt; 2]   <b># 1D：旋钮，不减肥</b>
+optim_groups = [
+    {'params': decay_params,   'weight_decay': weight_decay},
+    {'params': nodecay_params, 'weight_decay': 0.0}
+]</pre>
+          <p><b>为什么按维度分</b>：decay 的数学本质是每步把权重乘个小于 1 的系数往 0 拉——对矩阵权重这是正则防过拟合；对 bias/norm 的缩放系数，它们本身就表示「平移多少 / 缩放多少」，往 0 拉等于破坏语义。原注释一句大白话："all weight tensors in matmuls + embeddings decay, all biases and layernorms don't"。<b>minimind 对照</b>：optimizer 参数分组同款套路，GPT-3 论文附录 C 的超参表也是这么配的——这类工程细节大厂从不外传，Karpathy 直接摊开。</p>
+        </div></details>
+      </div>
+
+      <div class="dg-card">
+        <h4>⑤ 47 行的配置系统 <span class="dg-tag">configurator.py</span></h4>
+        <div class="dg-ana"><b>类比</b>：没有 yaml、没有 argparse——把文件里的 Python 变量用命令行直接覆盖，"配置就是变量"。典型的 Karpathy 极简美学，也是 nanoGPT 最适合读源码的原因。</div>
+        <details><summary>代码细节（点开对照源码）</summary><div class="dg-body">
+          <p>全部 47 行里的核心（<code>configurator.py</code> 真源码，文件头注释自嘲 "Poor Man's Configurator"）：</p>
+          <pre>for arg in sys.argv[1:]:
+    if '=' not in arg:
+        config_file = arg
+        exec(open(config_file).read())       <b># 先跑配置文件（就是普通 Python）</b>
+    else:
+        key, val = arg.split('=')
+        key = key[2:]                         <b># 去掉开头的 --</b>
+        attempt = literal_eval(val)           <b># "32"→32, "True"→True, 其余当字符串</b>
+        assert type(attempt) == type(globals()[key])  <b># 类型必须对上</b>
+        globals()[key] = attempt              <b># 直接改全局变量，完事</b></pre>
+          <p><b>为什么敢这么写</b>：train.py 里所有超参就是模块级变量（<code>batch_size = 32</code>），configurator 用 <code>exec</code> 把配置文件当代码跑、用 <code>globals()[key] = attempt</code> 覆盖变量——我们跑 nanoGPT 的命令 <code>--max_iters=5000</code> 就是走这条路覆盖的。Karpathy 在头注释里自己写 "I know people are not going to love this"——极简到极端的取舍；工程大仓库会换 hydra/argparse，但论读源码的友好程度没有比这更好的入口。</p>
+        </div></details>
+      </div>
+
+      <div class="dg-card">
+        <h4>⑥ 写字 = 文字接龙：一次只吐一个字 <span class="dg-tag">sample.py · 生成循环</span></h4>
+        <svg viewBox="0 0 640 182" font-family="-apple-system,sans-serif">
+          <text x="320" y="20" text-anchor="middle" font-size="12.5" fill="#64748b">模型写一段话的方式：把已有字全读一遍 → 只新算<tspan fill="#0369a1" font-weight="600">一个字</tspan> → 接到尾巴上，再来一轮</text>
+          <!-- 第 1 轮 -->
+          <g font-size="13" text-anchor="middle">
+            <rect x="48" y="58" width="46" height="32" rx="5" fill="#fff" stroke="#cbd5e1"/><text x="71" y="79" fill="#0f172a">长</text>
+            <rect x="102" y="58" width="46" height="32" rx="5" fill="#fff" stroke="#cbd5e1"/><text x="125" y="79" fill="#0f172a">江</text>
+          </g>
+          <path d="M 148 74 L 166 74" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#dgm)"/>
+          <rect x="166" y="56" width="120" height="36" rx="6" fill="#fff" stroke="#0f172a"/><text x="226" y="79" text-anchor="middle" font-size="12" font-weight="600" fill="#0f172a">模型（GPT）</text>
+          <path d="M 286 74 L 304 74" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#dgm)"/>
+          <rect x="304" y="58" width="46" height="32" rx="5" fill="#f0f9ff" stroke="#0369a1"/><text x="327" y="79" text-anchor="middle" font-size="13" font-weight="600" fill="#0369a1">大</text>
+          <text x="360" y="79" font-size="11" fill="#0369a1">← 新吐的字</text>
+          <text x="520" y="79" font-size="10.5" fill="#94a3b8" font-family="'SF Mono',Menlo,monospace">第 1 轮</text>
+          <!-- 接龙回环箭头 -->
+          <path d="M 327 90 L 327 104 L 179 104 L 179 114" fill="none" stroke="#0369a1" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#dga)"/>
+          <text x="340" y="108" font-size="10.5" fill="#0369a1">吐出的字接到输入尾巴，再来一轮</text>
+          <!-- 第 2 轮 -->
+          <g font-size="13" text-anchor="middle">
+            <rect x="48" y="116" width="46" height="32" rx="5" fill="#fff" stroke="#cbd5e1"/><text x="71" y="137" fill="#0f172a">长</text>
+            <rect x="102" y="116" width="46" height="32" rx="5" fill="#fff" stroke="#cbd5e1"/><text x="125" y="137" fill="#0f172a">江</text>
+            <rect x="156" y="116" width="46" height="32" rx="5" fill="#fff" stroke="#cbd5e1"/><text x="179" y="137" fill="#0f172a">大</text>
+          </g>
+          <path d="M 202 132 L 220 132" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#dgm)"/>
+          <rect x="220" y="114" width="120" height="36" rx="6" fill="#fff" stroke="#0f172a"/><text x="280" y="137" text-anchor="middle" font-size="12" font-weight="600" fill="#0f172a">模型（GPT）</text>
+          <path d="M 340 132 L 358 132" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#dgm)"/>
+          <rect x="358" y="116" width="46" height="32" rx="5" fill="#f0f9ff" stroke="#0369a1"/><text x="381" y="137" text-anchor="middle" font-size="13" font-weight="600" fill="#0369a1">桥</text>
+          <text x="414" y="137" font-size="11" fill="#0369a1">← 又吐一个</text>
+          <text x="520" y="137" font-size="10.5" fill="#94a3b8" font-family="'SF Mono',Menlo,monospace">第 2 轮</text>
+          <text x="320" y="172" text-anchor="middle" font-size="11" fill="#64748b">模型没有"想好了再说"—— 你看到的每一段话，都是这样<tspan fill="#334155" font-weight="600">一个字一个字现算</tspan>出来的</text>
+        </svg>
+        <div class="dg-ana"><b>类比</b>：群里玩文字接龙——每次只能接一个字，而且接之前要把前面整句重读一遍。ChatGPT 写代码、回答问题，全是这么一个字一个字"接"出来的。</div>
+        <details><summary>代码细节（点开对照源码）</summary><div class="dg-body">
+          <p>生成循环的全部真代码（<code>model.py:306-328</code> generate——上图两轮接龙的代码形态）：</p>
+          <pre>for _ in range(max_new_tokens):              <b># 接 300 轮 = 一个字一个字接</b>
+    idx_cond = idx[:, -self.config.block_size:]  <b># 上下文太长就掐头，只留最近 256 字</b>
+    logits, _ = self(idx_cond)               <b># 把已有字全读一遍</b>
+    logits = logits[:, -1, :] / temperature  <b># 只取最后位置的打分，除以温度</b>
+    v, _ = torch.topk(logits, top_k)         <b># 只留最有把握的 k 个候选</b>
+    logits[logits &lt; v[:, [-1]]] = -float('Inf')  <b># 其余候选打成 -∞，永不入选</b>
+    probs = F.softmax(logits, dim=-1)        <b># 打分变百分比</b>
+    idx_next = torch.multinomial(probs, 1)   <b># 按百分比抽签，抽出一个新字</b>
+    idx = torch.cat((idx, idx_next), dim=1)  <b># 接到尾巴上，回到循环开头（虚线箭头）</b></pre>
+          <p>两个运气旋钮就藏在里面：<code>temperature</code> 把 logits 除以它——调低时分数差距被拉大，模型永远选最稳的字；<code>top_k</code> 把长尾候选封成 -∞。<b>minimind 对照</b>：eval_llm 的生成是同款循环，只是用 <code>top_p</code>（核采样：「只从累计概率 95% 以内的候选里抽」）代替 top_k——都是给抽签「划考试范围」。<code>sample.py --max_new_tokens=300</code> = 接 300 轮。冒烟 20 步的模型接出来是乱码，5000 步后就能接出像样的莎士比亚句式——训练前后唯一的区别就是参数里存的东西变了。</p>
+        </div></details>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ══════ Tab 2: minimind ══════ -->
+  <div class="tabpane" id="pane2">
+    <div class="card bare">
+      <h2>先看懂：minimind 在干嘛</h2>
+
+      <div class="dg-card">
+        <h4>全链路六步流水线 <span class="dg-tag">trainer/ · eval_llm.py</span></h4>
+        <svg viewBox="0 0 640 150" font-family="-apple-system,sans-serif">
+          <text x="320" y="18" text-anchor="middle" font-size="12.5" fill="#64748b">从原始文本到能打分的模型 —— 每步的<tspan fill="#0369a1" font-weight="600">产物</tspan>喂给下一步</text>
+          <!-- 主链箭头 -->
+          <g fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#dgm)">
+            <path d="M 101 69 L 109 69"/>
+            <path d="M 207 69 L 215 69"/>
+            <path d="M 313 69 L 321 69"/>
+            <path d="M 419 69 L 427 69"/>
+            <path d="M 525 69 L 533 69"/>
+          </g>
+          <!-- 六个节点（状态由 JS 按 /api/status stages 动态上色） -->
+          <g text-anchor="middle">
+            <rect id="pn1" x="9" y="52" width="92" height="34" rx="6" fill="#fff" stroke="#94a3b8"/><text x="55" y="73" font-size="12" font-weight="600" fill="#334155">① 分词</text>
+            <rect id="pn2" x="115" y="52" width="92" height="34" rx="6" fill="#fff" stroke="#94a3b8"/><text x="161" y="73" font-size="12" font-weight="600" fill="#334155">② 预训练</text>
+            <rect id="pn3" x="221" y="52" width="92" height="34" rx="6" fill="#fff" stroke="#94a3b8"/><text x="267" y="73" font-size="12" font-weight="600" fill="#334155">③ 指令微调</text>
+            <rect id="pn4" x="327" y="52" width="92" height="34" rx="6" fill="#fff" stroke="#94a3b8"/><text x="373" y="73" font-size="12" font-weight="600" fill="#334155">④ LoRA</text>
+            <rect id="pn5" x="433" y="52" width="92" height="34" rx="6" fill="#fff" stroke="#94a3b8"/><text x="479" y="73" font-size="12" font-weight="600" fill="#334155">⑤ 偏好对齐</text>
+            <rect id="pn6" x="539" y="52" width="92" height="34" rx="6" fill="#fff" stroke="#94a3b8"/><text x="585" y="73" font-size="12" font-weight="600" fill="#334155">⑥ 评测</text>
+          </g>
+          <!-- 节点下两行：脚本名 + 产物 -->
+          <g text-anchor="middle" font-family="'SF Mono',Menlo,monospace" font-size="9.5" fill="#94a3b8">
+            <text x="55" y="104">train_tokenizer</text>
+            <text x="161" y="104">train_pretrain</text>
+            <text x="267" y="104">train_full_sft</text>
+            <text x="373" y="104">train_lora</text>
+            <text x="479" y="104">train_dpo</text>
+            <text x="585" y="104">eval_llm</text>
+          </g>
+          <g text-anchor="middle" font-size="10.5" fill="#64748b">
+            <text id="pd1" x="55" y="122">排队</text>
+            <text id="pd2" x="161" y="122">排队</text>
+            <text id="pd3" x="267" y="122">排队</text>
+            <text id="pd4" x="373" y="122">排队</text>
+            <text id="pd5" x="479" y="122">排队</text>
+            <text id="pd6" x="585" y="122">排队</text>
+          </g>
+          <text x="320" y="144" text-anchor="middle" font-size="11" fill="#64748b">前两步<tspan fill="#334155" font-weight="600">打地基</tspan>（文字变数字、语言压进参数），后四步<tspan fill="#334155" font-weight="600">教做人</tspan>（会说话 → 好好说话）</text>
+        </svg>
+        <div style="text-align:center;margin-top:4px">
+          <button class="sec" onclick="runEval(this)">跑四版对照评测（同一批问题 × 四个阶段的产物，约 2 分钟）</button>
+          <div id="eval-report" style="margin-top:12px;text-align:left"></div>
+        </div>
+        <details open><summary>LoRA 挂载验证（挂载 vs 合并 vs 基座，约 2 分钟）</summary>
+          <div style="margin-top:10px;text-align:center">
+            <button class="sec" onclick="runMount(this)">验证挂载推理：权重加载 + 与合并版等价性（CPU 跑，不抢 GPU）</button>
+            <div id="mount-report" style="margin-top:12px;text-align:left"></div>
+          </div>
+          <div class="dg-ana" style="margin-top:10px"><b>根因反转（后来用 logits 探针查明）</b>：identity LoRA 曾被误判「挂载无效」——真相是<b>挂载一直生效</b>（vs 基座 Δlogits=0.52，与 merge 数学等价 Δ=0.003），只是被采样随机性（temp 0.85 + 随机种子）和「预期它该说 identity」的偏差淹没了。<b>教训已固化</b>：验证 adapter 生效必须做 logits 级对比，采样文本不可靠——这条也写进了 <code>experiments/probe_mount.py</code>（探针脚本永久保留）。</div>
+        </details>
+        <details><summary>代码细节（点开对照源码）</summary><div class="dg-body">
+          <p>六步里的 ②③④（预训练/SFT/LoRA）共用<strong>同一个训练循环</strong>——<code>train_pretrain.py</code> 真源码（另两个脚本逐行同构）：</p>
+          <pre>for input_ids, labels in loader:
+    with autocast_ctx:                       <b># bf16 混合精度（MPS 三行适配就改这里）</b>
+        res = model(input_ids, labels=labels)
+        loss = res.loss + res.aux_loss
+    loss.backward()                          <b># 算梯度</b>
+    torch.nn.utils.clip_grad_norm_(model.parameters(), args.grad_clip)
+    scaler.step(optimizer); optimizer.zero_grad(set_to_none=True)</pre>
+          <p>三个脚本真正的差别只在配置——<b>喂什么数据、从哪个权重起步、学习率多大</b>：</p>
+          <pre>② 预训练   数据=127万条纯文本接龙   起点=随机初始化     lr=6e-4
+③ SFT     数据=指令+回答的对话对    起点=② 的产物      lr=1e-5
+④ LoRA    数据=50条身份问答        起点=③ 的产物      lr=1e-4 · 只训贴上去的 A/B 小矩阵</pre>
+          <p>⑤ DPO 换损失函数（对同一问题算「好答案 vs 差答案」的得分差，见下方 DPO 卡）；⑥ 评测不更新参数，纯出题考试（<code>eval_llm.py</code>）。六步对应仓库 <code>trainer/</code> 下同名脚本（目录里还有 grpo/ppo/distillation 等进阶件，我们只跑主干），每步产物落 <code>out/</code>。</p>
+        </div></details>
+      </div>
+
+      <div class="dg-card">
+        <h4>三个阶段，三种数据形态 <span class="dg-tag">dataset/pretrain_t2t_mini · sft_t2t_mini · dpo</span></h4>
+        <svg viewBox="0 0 640 268" font-family="-apple-system,sans-serif">
+          <!-- 栏1：预训练 -->
+          <g>
+            <rect x="20" y="34" width="190" height="206" rx="6" fill="#fff" stroke="#cbd5e1"/>
+            <text x="36" y="60" font-size="13" font-weight="600" fill="#334155">预训练</text>
+            <text x="36" y="78" font-size="11" fill="#64748b">学语言本身</text>
+            <rect x="32" y="90" width="166" height="64" rx="4" fill="#f8fafc"/>
+            <g font-family="'SF Mono',Menlo,monospace" font-size="9.5" fill="#475569">
+              <text x="40" y="108">{"text": "秋日早晨，清</text>
+              <text x="40" y="122">风拂面。金色的叶子，</text>
+              <text x="40" y="136">似火在燃烧。……"}</text>
+            </g>
+            <text x="36" y="176" font-size="11" fill="#64748b">一整段连续文本，</text>
+            <text x="36" y="192" font-size="11" fill="#64748b">没人提问，不设回答</text>
+            <text x="36" y="222" font-size="11" fill="#334155">类比：<tspan font-weight="600">海量读书</tspan>，读出语感</text>
+          </g>
+          <!-- 栏2：SFT -->
+          <g>
+            <rect x="225" y="34" width="190" height="206" rx="6" fill="#fff" stroke="#cbd5e1"/>
+            <text x="241" y="60" font-size="13" font-weight="600" fill="#334155">SFT 指令微调</text>
+            <text x="241" y="78" font-size="11" fill="#64748b">学会对话格式</text>
+            <rect x="237" y="90" width="166" height="64" rx="4" fill="#f8fafc"/>
+            <g font-family="'SF Mono',Menlo,monospace" font-size="9.5">
+              <text x="245" y="108" fill="#0369a1">user:</text><text x="288" y="108" fill="#475569">你是谁？</text>
+              <text x="245" y="122" fill="#94a3b8">assistant:</text><text x="312" y="122" fill="#475569">我是</text>
+              <text x="245" y="136" fill="#475569">minimind。</text>
+            </g>
+            <text x="241" y="176" font-size="11" fill="#64748b">一问一答的</text>
+            <text x="241" y="192" font-size="11" fill="#64748b">conversations 对</text>
+            <text x="241" y="222" font-size="11" fill="#334155">类比：<tspan font-weight="600">刷题库</tspan>，练答题格式</text>
+          </g>
+          <!-- 栏3：DPO -->
+          <g>
+            <rect x="430" y="34" width="190" height="206" rx="6" fill="#fff" stroke="#cbd5e1"/>
+            <text x="446" y="60" font-size="13" font-weight="600" fill="#334155">DPO 偏好对齐</text>
+            <text x="446" y="78" font-size="11" fill="#64748b">学会哪个回答更好</text>
+            <rect x="442" y="90" width="166" height="64" rx="4" fill="#f8fafc"/>
+            <g font-family="'SF Mono',Menlo,monospace" font-size="9.5">
+              <text x="450" y="108" fill="#059669" font-weight="600">✓ chosen</text><text x="516" y="108" fill="#475569">认真完整作答</text>
+              <text x="450" y="126" fill="#dc2626" font-weight="600">✗ rejected</text><text x="526" y="126" fill="#475569">敷衍或跑题</text>
+              <text x="450" y="144" fill="#94a3b8">同一问题，成对给</text>
+            </g>
+            <text x="446" y="176" font-size="11" fill="#64748b">两个答案一起喂，</text>
+            <text x="446" y="192" font-size="11" fill="#64748b">拉开好坏的差距</text>
+            <text x="446" y="222" font-size="11" fill="#334155">类比：<tspan font-weight="600">对答案</tspan>，记住哪种好</text>
+          </g>
+        </svg>
+        <div class="dg-ana"><b>为什么必须分三个阶段</b>：三份材料的形状完全不同——大段文本教不出"一问一答"，问答对教不出"哪个更好"。每阶段只解决一个问题，这也是所有大模型（GPT/Qwen/LLaMA）通用的训练配方。</div>
+        <details><summary>代码细节（点开对照源码）</summary><div class="dg-body">数据都在 <code>dataset/</code>：正式训练用完整版语料（~1.6GB），mini 版是裁出来的样本。SFT 文件里还带 <code>reasoning_content</code> 思维链字段（蒸馏来的思考过程）。DPO 见 <code>trainer/train_dpo.py:39-47</code>——chosen/rejected 各算一遍 log-prob，比值进损失函数。</div></details>
+      </div>
+
+      <div class="dg-card">
+        <h4>分词：模型不认识字，只认识编号 <span class="dg-tag">train_tokenizer.py · 6400 词表</span></h4>
+        <svg viewBox="0 0 640 160" font-family="-apple-system,sans-serif">
+          <text x="320" y="20" text-anchor="middle" font-size="12.5" fill="#64748b">进模型之前，先查一本 6400 页的字典，把字换成<tspan fill="#0369a1" font-weight="600">页码</tspan></text>
+          <!-- 原文 -->
+          <rect x="48" y="56" width="120" height="36" rx="5" fill="#fff" stroke="#cbd5e1"/><text x="108" y="79" text-anchor="middle" font-size="12.5" fill="#0f172a">今天天气真好</text>
+          <path d="M 168 74 L 190 74" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#dgm)"/>
+          <text x="179" y="50" text-anchor="middle" font-size="10" fill="#94a3b8">切成词块</text>
+          <!-- 词块 -->
+          <g font-size="11" text-anchor="middle" fill="#0f172a">
+            <rect x="190" y="58" width="48" height="32" rx="5" fill="#fff" stroke="#cbd5e1"/><text x="214" y="78">今天</text>
+            <rect x="242" y="58" width="48" height="32" rx="5" fill="#fff" stroke="#cbd5e1"/><text x="266" y="78">天气</text>
+            <rect x="294" y="58" width="48" height="32" rx="5" fill="#fff" stroke="#cbd5e1"/><text x="318" y="78">真</text>
+            <rect x="346" y="58" width="48" height="32" rx="5" fill="#fff" stroke="#cbd5e1"/><text x="370" y="78">好</text>
+          </g>
+          <path d="M 394 74 L 418 74" fill="none" stroke="#0369a1" stroke-width="1.5" marker-end="url(#dga)"/>
+          <text x="406" y="50" text-anchor="middle" font-size="10" fill="#0369a1">查词表</text>
+          <!-- 编号 -->
+          <g font-family="'SF Mono',Menlo,monospace" font-size="11" text-anchor="middle" font-weight="600" fill="#0369a1">
+            <rect x="418" y="58" width="48" height="32" rx="5" fill="#f0f9ff" stroke="#0369a1"/><text x="442" y="78">215</text>
+            <rect x="470" y="58" width="48" height="32" rx="5" fill="#f0f9ff" stroke="#0369a1"/><text x="494" y="78">893</text>
+            <rect x="522" y="58" width="48" height="32" rx="5" fill="#f0f9ff" stroke="#0369a1"/><text x="546" y="78">7</text>
+            <rect x="574" y="58" width="48" height="32" rx="5" fill="#f0f9ff" stroke="#0369a1"/><text x="598" y="78">1024</text>
+          </g>
+          <text x="320" y="126" text-anchor="middle" font-size="11" fill="#64748b">词表共 6400 个词块，实测中文平均 <tspan fill="#334155" font-weight="600">1.5 个字折一个词块</tspan>（实验 0 量过）</text>
+          <text x="320" y="146" text-anchor="middle" font-size="11" fill="#64748b">模型从头到尾见到的都是编号——汉字长什么样，它根本不知道</text>
+        </svg>
+        <div class="dg-ana"><b>类比</b>：查字典——你查一个词得到页码，模型只读页码、不读词本身。这本「字典」就是词表，编号 215 就是「今天」的页码。</div>
+        <details><summary>代码细节（点开对照源码）</summary><div class="dg-body">词表用 <code>train_tokenizer.py</code> 从语料里统计出来：高频搭配（"今天"）合并成一个词块，低频的单字保持独立，这个算法叫 BPE。词表故意只做 6400——30M 的小模型寸土寸金，光「查编号→转向量」这一层就要吃 词表数×512 ≈ 3.3M 参数（全模型的 11%）。大模型词表 10 万+，一样的算法、更大的字典。</div></details>
+      </div>
+
+      <div class="dg-card">
+        <h4>DPO 在算什么：把对好答案的「把握」拉大 <span class="dg-tag">train_dpo.py</span></h4>
+        <svg viewBox="0 0 640 190" font-family="-apple-system,sans-serif">
+          <text x="320" y="20" text-anchor="middle" font-size="12.5" fill="#64748b">同一道题、两个答案一起喂 —— 训练就是让模型对好答案的把握从「差不多」变成「明显偏」</text>
+          <!-- 训练前 -->
+          <text x="48" y="56" font-size="11.5" font-weight="600" fill="#334155">训练前</text>
+          <text x="48" y="82" font-size="11" fill="#475569">✓ 好答案</text>
+          <rect x="118" y="70" width="78" height="14" rx="3" fill="#cbd5e1"/>
+          <text x="204" y="82" font-size="10" fill="#94a3b8" font-family="'SF Mono',Menlo,monospace">52%</text>
+          <text x="48" y="112" font-size="11" fill="#475569">✗ 差答案</text>
+          <rect x="118" y="100" width="72" height="14" rx="3" fill="#cbd5e1"/>
+          <text x="198" y="112" font-size="10" fill="#94a3b8" font-family="'SF Mono',Menlo,monospace">48%</text>
+          <text x="48" y="136" font-size="10.5" fill="#94a3b8">几乎一样高，分不清好坏</text>
+          <!-- 中间箭头 -->
+          <path d="M 306 96 L 350 96" fill="none" stroke="#0369a1" stroke-width="1.5" marker-end="url(#dga)"/>
+          <text x="328" y="86" text-anchor="middle" font-size="10.5" fill="#0369a1">反复对比</text>
+          <!-- 训练后 -->
+          <text x="366" y="56" font-size="11.5" font-weight="600" fill="#334155">训练后</text>
+          <text x="366" y="82" font-size="11" fill="#059669" font-weight="600">✓ 好答案</text>
+          <rect x="436" y="70" width="117" height="14" rx="3" fill="#059669"/>
+          <text x="561" y="82" font-size="10" fill="#059669" font-weight="600" font-family="'SF Mono',Menlo,monospace">78%</text>
+          <text x="366" y="112" font-size="11" fill="#dc2626" font-weight="600">✗ 差答案</text>
+          <rect x="436" y="100" width="33" height="14" rx="3" fill="#dc2626"/>
+          <text x="477" y="112" font-size="10" fill="#dc2626" font-family="'SF Mono',Menlo,monospace">22%</text>
+          <text x="366" y="136" font-size="10.5" fill="#334155">差距拉开——直觉真的偏向好答案</text>
+          <text x="320" y="168" text-anchor="middle" font-size="11" fill="#64748b">比例数字是示意；真实训练里反复几十万次，「分辨好坏」就长成了模型的<tspan fill="#334155" font-weight="600">直觉</tspan></text>
+        </svg>
+        <div class="dg-ana"><b>类比</b>：刷题对答案。SFT 是把答案抄会（会答了），DPO 是练到看到错误选项会「心里咯噔一下」——抄会答案的模型回答平庸，练出直觉的模型才有「答得真准」的手感。</div>
+        <details><summary>代码细节（点开对照源码）</summary><div class="dg-body">「把握」的学术名是 log 概率：模型对每份答案算一个得分，好答案与差答案的得分差直接写进损失函数（<code>train_dpo.py:39-47</code>）——差距越大，损失越小，模型就朝着「拉开差距」的方向调整。两个答案具体长什么样，见上一张「三种数据形态」卡。</div></details>
+      </div>
+    </div>
+    <div class="card">
+      <h2>② minimind 全链路 <span class="badge b-teach">30M 教学模型 · 产物不可工程使用</span></h2>
+      <p class="lead">完整链路：tokenizer → 预训练 → SFT → LoRA → DPO → 评测。价值在"亲手走一遍全流程"，模型太小做不了产品——这正是它的定位。</p>
+      <div class="actions">
+        <button onclick="runJob('gen_minimind_data', this)">刷新训练数据（曲线 + 进化史）</button>
+        <button class="sec" onclick="window.open('dashboard.html','_blank')">独立页打开 ↗</button>
+      </div>
+      <div class="stat-row" style="margin-bottom:12px">
+        <div class="stat"><div class="k">训练进程</div><div class="v" id="mm-run">–</div></div>
+        <div class="stat"><div class="k">快照数</div><div class="v" id="mm-snaps">–</div></div>
+        <div class="stat"><div class="k">最新 loss</div><div class="v" id="mm-loss">–</div></div>
+      </div>
+      <div class="dg-card">
+        <h4>训练心电图 <span class="dg-tag">loss / learning rate · 点「刷新训练数据」更新</span></h4>
+        <div class="grid2">
+          <div>
+            <div id="loss-chart" class="chart"></div>
+            <div id="lr-chart" class="chart" style="height:190px"></div>
+          </div>
+          <div>
+            <div class="tip"><b>起点 ≈ 8.8</b>：模型在 6400 个词里纯瞎猜（ln 6400 ≈ 8.76）。起点对不对，是健康检查第一项。</div>
+            <div class="tip"><b>先陡后缓</b>：最该学的先学会（高频词、常见搭配），剩下的越来越精细。一直是斜线不下沉 = 没学会。</div>
+            <div class="tip"><b>毛刺正常</b>：每批数据难度不同，loss 天然抖动。看趋势线，别看单点。</div>
+            <div class="tip warn-tip"><b>真实事故</b>：第一轮 fp16 跑，loss 降到 8 后在 step 2500 反常冲到 13——fp16 数值范围小，梯度溢出污染参数。换 <b>bf16</b>（指数位与 fp32 同宽，从根上免疫溢出）后健康下降。这就是现代 LLM 默认 bf16 的原因。</div>
+          </div>
+        </div>
+      </div>
+      <div class="dg-card">
+        <h4>进化史——亲眼看模型学会说话 <span class="dg-tag">experiments/snapshots/ · 快照每 30 分钟留档</span></h4>
+        <p class="lead" style="margin-bottom:10px">同一句话，喂给训练不同阶段的模型。观察重点：噪声 → 复读机 → 通顺接龙 → （SFT 后）会回答问题。</p>
+        <div class="prompt-sel" id="prompt-sel"></div>
+        <div id="evo-list"></div>
+        <div class="tip" style="margin-top:12px"><b>为什么"请帮我写一首诗"它不理你？</b>预训练只教"接龙"不教"听指令"。要等 SFT 用对话数据教它"看到指令要回应"——这正是预训练和微调的本质区别，我们已经走完了。</div>
+      </div>
+      <div class="dg-card">
+        <h4>术语速查 <span class="dg-tag">每张卡可展开：怎么选 · 调大调小 · 论文依据</span></h4>
+        <div class="glossary">
+          <div class="g-item"><b>token / tokenizer</b><br>模型眼里的"字"。中文约 1.5 字符一个 token（实测），词表 6400 个。模型不认识字，只认识 token 编号。
+            <details><summary>怎么选 / 调大调小 / 论文依据</summary><div class="g-detail">
+              <p><b>怎么选</b>：词表大小是主要旋钮，跟模型规模配套。业界 3 万~25 万（GPT-2 约 5 万、Qwen 约 15 万），我们 6400。</p>
+              <p><b>调大门道</b>：词表大→常见词整词一盒、同样内容 token 更省；代价是 embedding 参数暴涨、低频词学不透。<b>调小</b>→文本切得更碎、序列更长，注意力计算量按平方涨，最亏。</p>
+              <p><b>论文</b>：BPE 起源 <i>Sennrich et al., 2016 (ACL)</i>；<i>GPT-2 (Radford et al., 2019)</i> 确立 byte-level BPE 现代默认；<i>Scaling Laws with Vocabulary (Tao et al., 2024)</i>——最优词表随算力增长，小模型配大词表是浪费。</p>
+            </div></details></div>
+          <div class="g-item"><b>参数（30M）</b><br>模型里的可调节旋钮总数。GPT-3 有 175B 个，我们这个小 5800 倍，但训练原理一模一样。
+            <details><summary>怎么选 / 调大调小 / 论文依据</summary><div class="g-detail">
+              <p><b>怎么选</b>：由时间预算倒推。Chinchilla 经验配比：1 参数配 20 token 训练量——30M×20=6 亿 token，我们跑 1 epoch 正好在配比附近，不浪费也不欠训。</p>
+              <p><b>调大门道</b>：参数翻倍→loss 压得更低，但训练时间约翻倍。30M 的天花板是"语法通顺"，知识和推理要大模型才装得下。</p>
+              <p><b>论文</b>：<i>Scaling Laws (Kaplan et al., 2020)</i>；<i>Chinchilla (Hoffmann et al., 2022)</i>；<i>TinyStories (Eldan & Li, 2023)</i>——小模型+精心构造的数据也能出连贯故事。</p>
+            </div></details></div>
+          <div class="g-item"><b>loss（损失）</b><br>模型猜下一个词猜得有多离谱，对数尺度。8.8=瞎猜，3 以下开始像人话。训练的全部目标就是把它压下去。
+            <details><summary>怎么读 / 坏曲线诊断 / 论文依据</summary><div class="g-detail">
+              <p><b>怎么读</b>：三个要点：①起点应对应 ln 6400≈8.76；②看趋势线不看单点毛刺；③验证集 loss 转头向上=过拟合警报。</p>
+              <p><b>坏曲线诊断</b>：中途反升→lr 过大 / fp16 溢出（我们的事故 #1）；卡在高平台→容量不够或 lr 太小；剧烈震荡→batch 太小或 lr 太大。</p>
+              <p><b>论文</b>：<i>Scaling Laws (Kaplan et al., 2020)</i> 的核心发现——loss 可预测，按幂律外推能算出"再烧 10 倍算力大约降到多少"。</p>
+            </div></details></div>
+          <div class="g-item"><b>学习率 lr</b><br>每步修正的步子大小。太大→学过头震荡，太小→学得慢。本项目 6e-4，warmup 爬升 + cosine 衰减。
+            <details><summary>怎么选 / 调大调小 / 论文依据</summary><div class="g-detail">
+              <p><b>怎么选</b>：预训练常用 1e-4~6e-4（小模型取大端）；微调小一个量级（1e-5~2e-5）。标配两件套：<b>warmup</b>——前几百步从 0 爬升防开局走崩；<b>cosine 衰减</b>——越学步子越小。</p>
+              <p><b>经验规律</b>：模型越大 batch 越大、lr 越小——GPT-3 175B 只用 0.6e-4，比我们小 10 倍。</p>
+              <p><b>论文</b>：<i>Attention Is All You Need (Vaswani et al., 2017)</i> 提出 warmup；GPT-3 (Brown et al., 2020) 附录超参表是"规模→lr 映射"的实证手册。</p>
+            </div></details></div>
+          <div class="g-item"><b>batch / 梯度累积</b><br>一次看 32 条、攒 8 次再更新一次参数——类比攒一批 commit 一起 push。
+            <details><summary>怎么选 / 调大调小 / 论文依据</summary><div class="g-detail">
+              <p><b>怎么选</b>：先开到显存装得下的最大值，不够就梯度累积凑——数学上完全等效。业界从几十条到上百万 token 都有。</p>
+              <p><b>调大门道</b>：大→梯度估计更稳；但存在<b>临界 batch size</b>，超过后收益递减。调小→噪声大、毛刺重（batch 加倍时 lr 也可适当加大）。</p>
+              <p><b>论文</b>：<i>An Empirical Model of Large-Batch Training (McCandlish et al., 2018, OpenAI)</i>——临界 batch size 概念。</p>
+            </div></details></div>
+          <div class="g-item"><b>fp16 / bf16 / 混合精度</b><br>数字存 16 位代替 32 位，显存减半速度加倍（实测 4.4 倍）。类比图片压 jpg。bf16 范围与 fp32 同宽所以更稳，业界默认。
+            <details><summary>怎么选 / 原理拆解 / 论文依据</summary><div class="g-detail">
+              <p><b>怎么选</b>：一句话——有 bf16 用 bf16。M 系芯片、Ampere 之后的 N 卡都支持；fp32 只用于调试对拍。</p>
+              <p><b>原理</b>：fp16 = 5 位指数+10 位尾数 → 范围只有 ±65504；bf16 = 8 位指数+7 位尾数 → 范围与 fp32 同宽但刻度糙。训练稳定性看范围不看精度：梯度常是 1e-9 级小数，fp16 装不下→溢出；精度糙没事的原因是几百万步统计平均掉了，且权重主副本始终存 fp32。</p>
+              <p><b>实测对照</b>：fp32 0.88s/step → bf16 0.2s/step（4.4×）；fp16 在 step 2500 发散（事故 #1）。</p>
+              <p><b>论文</b>：<i>Mixed Precision Training (Micikevicius et al., 2018, ICLR)</i>——混合精度 + loss scaling 原始出处。</p>
+            </div></details></div>
+          <div class="g-item"><b>epoch</b><br>全量数据完整过一遍。我们跑 1 epoch = 39695 步 ≈ 2.2 小时。小模型+大数据 1 epoch 够用。
+            <details><summary>怎么选 / 调大调小 / 论文依据</summary><div class="g-detail">
+              <p><b>怎么选</b>：数据量达到 Chinchilla 配比（参数×20 token）→ 1 epoch 就是最优解；数据不够才考虑重复喂。</p>
+              <p><b>调大门道</b>：同一批数据重复喂，前 2~4 遍仍有接近新数据的边际收益，之后快速归零。结论：<b>大数据 1 epoch 好过小数据多 epoch</b>。</p>
+              <p><b>论文</b>：<i>Scaling Data-Constrained Language Models (Muennighoff et al., 2023)</i>——最多约 4 epoch 内值得重复，之后≈纯浪费。</p>
+            </div></details></div>
+          <div class="g-item"><b>checkpoint / 快照</b><br>训练存档点。像 git commit：训练完可以回到任意存档看当时的水平。本页"进化史"就是用这些存档生成的。
+            <details><summary>怎么选 / 门道 / 论文依据</summary><div class="g-detail">
+              <p><b>怎么选</b>：按"炸了重来的代价"定间隔（我们 30 分钟自动快照）。要<b>无损续训</b>得连 optimizer 状态一起存；只存权重，续训等于"醒来忘了学到哪页"。</p>
+              <p><b>门道</b>：把训练后段的多个 checkpoint 权重<b>平均</b>，常能白捡一点评测分。</p>
+              <p><b>论文</b>：权重平均可看 <i>Model soups (Wortsman et al., 2022)</i>——多个微调权重的平均能超过单个最优。</p>
+            </div></details></div>
+        </div>
+      </div>
+      <p class="footer-tip">数据来源：<code>experiments/logs/</code> + <code>experiments/snapshots/</code> · 重跑 <code>gen_dashboard_data.py</code> 刷新曲线与进化史</p>
+    </div>
+  </div>
+
+  <!-- ══════ Tab 3: MLX-LM ══════ -->
+  <div class="tabpane" id="pane3">
+    <div class="card bare">
+      <h2>③ MLX-LM —— Mac 上的工程微调 <span class="badge b-eng">产出模型真的能用</span></h2>
+      <p class="lead">Apple 官方机器学习框架，为 M 系芯片的统一内存和 Metal GPU 原生设计。前两条路线是"学原理"，这条是"干工程"——LoRA 微调一个真实可用的开源底座。</p>
+      <div class="tip"><b>环境就绪</b>：MLX 0.32.5 已装（<code>~/Projects/mlx-lab/.venv</code>）；底座模型 <b>Qwen3-0.6B-4bit</b>（335MB，4bit 量化）已落盘 <code>~/Projects/mlx-lab/models/</code>（16 线程直连 hf-mirror 下载）。</div>
+      <div class="tip"><b>为什么生产界不从零训</b>：从零训一个能用的模型要千亿 token 和百万美元级算力（对照我们 minimind 30M 只能到"语法通顺"）。工程做法是<b>拿预训练好的底座，只微调一小部分参数</b>——LoRA 冻结原模型，只训练两个低秩小矩阵（通常 <5% 参数量），效果接近全量微调。这正好补上 minimind 路线看不到的"工业视角"。</div>
+      <div class="dg-card">
+        <h4>LoRA：教科书不动，贴便利贴 <span class="dg-tag">LoRA · Low-Rank Adaptation</span></h4>
+        <svg viewBox="0 0 640 280" font-family="-apple-system,sans-serif">
+          <text x="320" y="20" text-anchor="middle" font-size="12.5" fill="#64748b" font-family="'SF Mono',Menlo,monospace">h = W·x + B·(A·x)　—— W 冻结，只训练 A、B</text>
+          <!-- 主干箭头（先画） -->
+          <g fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#dgm)">
+            <path d="M 330 64 L 418 64"/>
+            <path d="M 454 64 L 494 64"/>
+            <path d="M 438 168 L 438 86"/>
+          </g>
+          <path d="M 96 64 L 130 64" fill="none" stroke="#475569" stroke-width="1.5"/>
+          <!-- 分叉：右到 W，下到 A -->
+          <g fill="none" stroke="#475569" stroke-width="1.5">
+            <path d="M 130 64 L 164 64" marker-end="url(#dgm)"/>
+            <path d="M 130 64 L 130 168 L 164 168" marker-end="url(#dgm)"/>
+          </g>
+          <path d="M 242 168 L 262 168" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#dgm)"/>
+          <path d="M 340 168 L 438 168" fill="none" stroke="#475569" stroke-width="1.5"/>
+          <!-- W 框（frozen） -->
+          <rect x="170" y="36" width="160" height="56" rx="6" fill="#f8fafc" stroke="#94a3b8"/>
+          <text x="250" y="60" text-anchor="middle" font-size="13" font-weight="600" fill="#334155">W（原权重）</text>
+          <text x="250" y="79" text-anchor="middle" font-size="10" fill="#64748b" font-family="'SF Mono',Menlo,monospace">frozen · 冻结不动</text>
+          <!-- A/B 框（trainable） -->
+          <g text-anchor="middle" font-family="'SF Mono',Menlo,monospace" font-size="11">
+            <rect x="170" y="154" width="72" height="28" rx="5" fill="#f0f9ff" stroke="#0369a1"/><text x="206" y="172" fill="#0369a1" font-weight="600">A (r×d)</text>
+            <rect x="268" y="154" width="72" height="28" rx="5" fill="#f0f9ff" stroke="#0369a1"/><text x="304" y="172" fill="#0369a1" font-weight="600">B (d×r)</text>
+          </g>
+          <text x="304" y="140" text-anchor="middle" font-size="10" fill="#0369a1" font-family="'SF Mono',Menlo,monospace">trainable · 只训这两个</text>
+          <!-- ⊕ 与输出 -->
+          <circle cx="438" cy="64" r="15" fill="#fff" stroke="#0f172a"/><text x="438" y="69" text-anchor="middle" font-size="14" fill="#0f172a">+</text>
+          <rect x="500" y="44" width="100" height="40" rx="6" fill="#fff" stroke="#0f172a"/>
+          <text x="550" y="68" text-anchor="middle" font-size="12" font-weight="600" fill="#0f172a">h（输出）</text>
+          <!-- 参数量对比条 -->
+          <text x="164" y="232" text-anchor="end" font-size="11" fill="#334155">全量微调</text>
+          <rect x="174" y="222" width="300" height="12" rx="3" fill="#f8fafc" stroke="#94a3b8" stroke-width="0.9"/>
+          <text x="482" y="232" font-size="10" fill="#64748b" font-family="'SF Mono',Menlo,monospace">100%</text>
+          <text x="164" y="260" text-anchor="end" font-size="11" fill="#334155" font-weight="600">LoRA</text>
+          <rect x="174" y="250" width="15" height="12" rx="3" fill="#0369a1"/>
+          <text x="196" y="260" font-size="11" fill="#0369a1" font-weight="600">&lt;5% 参数 · 效果接近全量</text>
+          <!-- 手绘圈（looseleaf 技法）：圈住 <5% -->
+          <path d="M232.0 243.1 L236.8 242.0 L243.6 240.6 L248.0 239.5 L255.3 238.6 L261.9 239.1 L268.2 239.3 L275.0 239.5 L280.4 241.0 L285.7 241.9 L289.3 244.5 L293.6 246.7 L295.2 248.6 L296.6 250.8 L297.3 253.4 L297.2 255.0 L295.4 257.6 L293.2 259.6 L288.8 261.4 L284.5 263.5 L279.5 264.9 L274.2 265.8 L268.5 266.7 L261.7 266.7 L254.5 267.5 L248.5 266.6 L241.5 265.9 L235.6 264.4 L231.5 263.1 L226.8 262.3 L222.4 260.3 L220.3 258.1 L218.7 255.9 L217.9 252.8 L220.2 252.0 L220.4 248.9 L224.0 246.4 L226.8 245.1 L231.6 243.1 L236.2 241.9 L241.0 240.3 L247.7 240.0 L254.0 238.7" fill="none" stroke="#0369a1" stroke-width="1.3" stroke-linecap="round" opacity=".8"/>
+        </svg>
+        <div class="dg-ana"><b>类比</b>：教科书（W）一个字不改，所有批注写在彩色便利贴（A·B）上——复习时只背便利贴，不用重读整本书。</div>
+        <details><summary>细节与冒烟实证（点开）</summary><div class="dg-body">A、B 是低秩小矩阵（rank r=16 时参数量通常 &lt;5%），训练完只保存它们（adapter 文件，几 MB 级）。我们的冒烟实测：100 步就把 10 条训练样本逐字复述——LoRA"学得动"的铁证，也演示了微调的记忆能力与过拟合风险。</div></details>
+      </div>
+
+      <div class="dg-card">
+        <h4>量化：把参数刻度做粗，1.2GB → 335MB <span class="dg-tag">Qwen3-0.6B · 4bit</span></h4>
+        <svg viewBox="0 0 640 186" font-family="-apple-system,sans-serif">
+          <text x="320" y="20" text-anchor="middle" font-size="12.5" fill="#64748b">模型的 6 亿个参数都是小数 —— 把每个数的<tspan fill="#0369a1" font-weight="600">精刻度换成粗刻度</tspan>，体积砍到零头</text>
+          <!-- 原来 -->
+          <rect x="98" y="48" width="200" height="42" rx="5" fill="#fff" stroke="#cbd5e1"/>
+          <text x="198" y="66" text-anchor="middle" font-size="11.5" fill="#0f172a" font-family="'SF Mono',Menlo,monospace">0.72345123…</text>
+          <text x="198" y="82" text-anchor="middle" font-size="9.5" fill="#94a3b8">原来：精细小数（16 位）</text>
+          <path d="M 298 69 L 326 69" fill="none" stroke="#0369a1" stroke-width="1.5" marker-end="url(#dga)"/>
+          <!-- 量化后 -->
+          <rect x="326" y="48" width="200" height="42" rx="5" fill="#f0f9ff" stroke="#0369a1"/>
+          <text x="426" y="66" text-anchor="middle" font-size="11.5" fill="#0369a1" font-weight="600" font-family="'SF Mono',Menlo,monospace">0.7234…</text>
+          <text x="426" y="82" text-anchor="middle" font-size="9.5" fill="#0369a1" opacity=".75">量化后：只剩 16 档刻度（4bit）</text>
+          <text x="312" y="108" text-anchor="middle" font-size="10.5" fill="#94a3b8">每个数四舍五入到最近的刻度</text>
+          <!-- 体积对比条 -->
+          <text x="98" y="139" font-size="11" fill="#334155">不量化</text>
+          <rect x="150" y="128" width="280" height="13" rx="3" fill="#f8fafc" stroke="#94a3b8" stroke-width="0.9"/>
+          <text x="438" y="139" font-size="10" fill="#64748b" font-family="'SF Mono',Menlo,monospace">1.2GB</text>
+          <text x="98" y="165" font-size="11" fill="#0369a1" font-weight="600">4bit</text>
+          <rect x="150" y="154" width="78" height="13" rx="3" fill="#0369a1"/>
+          <text x="236" y="165" font-size="10.5" fill="#0369a1" font-weight="600">335MB（省 72%）</text>
+        </svg>
+        <div class="dg-ana"><b>类比</b>：精密体温计显示 36.62°C，粗刻度只标「凉 / 温 / 热」——糙了，但便宜好携带，日常判断完全够用。量化就是让消费级 Mac 装得下、跑得动真实模型的通用套路。</div>
+        <details><summary>代码细节（点开对照源码）</summary><div class="dg-body">4bit = 每个参数只记 16 档里的某一档（原来 16 位小数是精确值）。我们下载的 Qwen3-0.6B-4bit（335MB）是官方量化好的现成货。代价：精度略降；微调时 LoRA 新增的小矩阵照常全精度训练，正好绕开这个损失。ollama 里的模型基本都是量化版——同一个道理。</div></details>
+      </div>
+    </div>
+    <div class="card">
+      <h2>三条路线对比 —— 各自回答什么问题</h2>
+      <table class="cmp">
+        <tr><th></th><th>① nanoGPT</th><th>② minimind</th><th>③ MLX-LM</th></tr>
+        <tr><td>训练方式</td><td>从零预训练</td><td>从零全链路</td><td>LoRA 微调现成底座</td></tr>
+        <tr><td>模型/参数</td><td>10.65M（字符级）</td><td>30M（中文 6400 词表）</td><td>Qwen3-0.6B 底座（真实能力）</td></tr>
+        <tr><td>能当产品用吗</td><td>❌ 玩具</td><td>❌ 教学天花板</td><td>✅ 真实可用</td></tr>
+        <tr><td>学到什么</td><td>架构本质（330 行读穿）</td><td>全流程环节与坑</td><td>工业微调工艺 + 评测</td></tr>
+        <tr><td>面试叙事</td><td>"我读懂并复现了 GPT 最小实现"</td><td>"我从零走完训练全链路，踩过 fp16 发散"</td><td>"我做过领域微调 + 评测闭环"</td></tr>
+        <tr><td>状态</td><td>管线冒烟 ✓ · 5000 步排队</td><td>预训练跑着（loss 3.7↓）</td><td>LoRA 全链路冒烟 ✓</td></tr>
+      </table>
+    </div>
+    <div class="card">
+      <h2>工程配方 —— LoRA 微调的一条命令与数据格式</h2>
+      <p class="lead">第二阶段（Airbnb 客服助手）将用这套配方跑领域微调。先把标准配方钉在这，之后只换数据。</p>
+      <pre class="cmd"># LoRA 微调（mlx-lab venv 里一条命令）
+mlx_lm.lora \
+  --model  ~/Projects/mlx-lab/models/Qwen3-0.6B-4bit \
+  --data   ~/Projects/mlx-lab/data/airbnb_sft \
+  --fine-tune-type lora \
+  --num-layers 16  --lora-rank 16  --iters 1000 \
+  --learning-rate 1e-4  --batch-size 4
+
+# 数据格式：jsonl，每行一个完整对话（train/valid 两个文件）
+{"messages": [
+  {"role": "user", "content": "预订的房子实际和照片不符，怎么申请退款？"},
+  {"role": "assistant", "content": "根据 Airbnb 政策，若房源与描述严重不符…（按帮助中心政策回答）"}
+]}</pre>
+      <div class="tip"><b>与 minimind SFT 的对照</b>：数据格式本质相同（对话模板逐 token 喂入），但 minimind 的 SFT 更新<b>全部参数</b>，LoRA 只更新注入的低秩矩阵——这就是"从零教学"和"工程落地"在同一个环节上的两种解法，两边的对比本身就是面试弹药。</div>
+    </div>
+    <div class="card">
+      <h2>冒烟实测（全链路通过）</h2>
+      <p class="lead">2026-11-29 实跑：LoRA 100 步 → adapter 保存 → adapter 加载生成，整链路无一断点。</p>
+      <div class="good-tip"><b>LoRA 生效铁证</b>：用 adapter 对训练数据里的 prompt"帮我写一句关于秋天的短诗"生成——模型<b>逐字复述了训练目标原文</b>（"秋风翻动金色树叶，一片一片，落进黄昏的信箱"），100 步就学会了 10 条训练样本。train loss 0.074→0.061；生成速度 80.7 tok/s；峰值内存 <b>0.38GB</b>——M 系芯片跑 LoRA 的成本几乎可以忽略。</div>
+      <div class="tip warn-tip"><b>版本坑</b>（0.32.5 实测）：①<code>--lora-rank</code> 参数已删，rank 移入 config 文件，冒烟用默认即可；②必须显式 <code>--train</code>，否则只做评测。第三阶段跑 Airbnb 数据时若要调 rank 再学 config 写法。</div>
+      <div class="stat-row">
+        <div class="stat"><div class="k">MLX 框架</div><div class="v">0.32.5 ✓</div></div>
+        <div class="stat"><div class="k">底座模型</div><div class="v">335MB ✓</div></div>
+        <div class="stat"><div class="k">LoRA 冒烟</div><div class="v">100 步 ✓</div></div>
+        <div class="stat"><div class="k">Airbnb 领域 SFT</div><div class="v">第二阶段</div></div>
+      </div>
+      <div class="tip" style="margin-top:12px"><b>下一步</b>：这条管线只等数据——第二阶段把 <code>data/smoke</code> 换成 Airbnb 客服对话（合成管线产出），同一条命令跑领域 SFT，再用参照集 + LLM-as-judge 出 before/after 分数表。</div>
+    </div>
+    <div class="card">
+      <h2>基座 vs 微调对照 —— 同 5 问看知识注入前后 <span class="badge b-eng">Airbnb 政策题</span></h2>
+      <p class="lead">问题全部取自爱彼迎帮助中心政策（退改 / AirCover / 房东义务）。<b>基座（未微调）已跑完</b>——现在就能看到它瞎编政策、答非所问的样子；微调后同题再跑，答案填进同一张卡，注入前后一目了然。</p>
+      <div id="mlx-eval">加载中…</div>
+    </div>
+    <div class="card">
+      <h2>六候选 LoRA 夜战收官 —— Airbnb 数据全家桶 <span class="badge b-eng">2026-11-30 凌晨 · 睡眠期无人值守</span></h2>
+      <p class="lead">同一晚把六个 LoRA 候选全部收口：四个能打的 adapter、一个编排路由器、一个 RAG demo、一个反败为胜的 DPO。原始数据层永久落盘（<code>experiments/data/</code>），总账在 <code>experiments/lora.md</code>。</p>
+      <table class="cmp">
+        <tr><th>#</th><th>候选</th><th>结果</th><th>一句话证据</th></tr>
+        <tr><td>1</td><td>ICA 知识表示复现<br><span style="color:#64748b;font-size:11px">Airbnb COLING 2025</span></td><td>✅ 含 A/B 对照</td><td>977/990 篇转 ICA + 3755 QA；<b>flat 反而赢 ICA</b> → 反向证明 Airbnb 为啥选 ICA+RAG 不选 SFT 灌知识</td></tr>
+        <tr><td>2</td><td>多 LoRA 编排路由<br><span style="color:#64748b;font-size:11px">Monolithic→Orchestration</span></td><td>✅ 端到端全通</td><td>规则路由→按需挂载，政策/安抚/guardrail 三问三路全命中（见下方实测）</td></tr>
+        <tr><td>3</td><td>客服域 DPO 对齐</td><td>💀 30M 全败<br>→ ✅ Qwen 翻盘</td><td>30M 三档 lr 全灭（rejected 是胡话没信号）；换 Qwen + 安抚腔/幻觉混合 rejected 后 <b>偏好准确率 53%→97%</b></td></tr>
+        <tr><td>4</td><td>Guardrail 拒答边界 LoRA</td><td>✅ 完美泛化</td><td>120 对（12 场景，X 真实拒答做种子）：隐私→引导报警、威胁→不承诺、站外→拒绝核实</td></tr>
+        <tr><td>5</td><td>Agent-in-the-Loop 飞轮<br><span style="color:#64748b;font-size:11px">Airbnb EMNLP 2025</span></td><td>✅ 并入安抚 LoRA</td><td>510 对 X 官方回复 = "人工修订信号"的产物——飞轮思想本身，不是独立实验</td></tr>
+        <tr><td>6</td><td>ICA-RAG 检索 demo</td><td>✅ demo 通过</td><td>BM25 检索 977 ICA→prompt 注入，答案带行动指引且不编造（<code>rag_ica.py</code>；Portable Skills 论文未完整复现）</td></tr>
+      </table>
+      <div class="dg-ana" style="margin-top:10px"><b>类比</b>：把客服团队拆成专科门诊——政策科（flat/ICA）、情绪安抚科（X 话术）、安全科（guardrail），前台分诊员（路由器）按症状派单；DPO 则是全员服务规范培训（"别打太极，直接给干货"）。</div>
+
+      <div class="dg-card" style="margin-top:14px">
+        <h4>四个 adapter 的真实战绩 <span class="dg-tag">mlx_eval_skill · orchestrator_demo</span></h4>
+        <table class="cmp">
+          <tr><th>Adapter</th><th>数据</th><th>步数</th><th>战绩</th></tr>
+          <tr><td>政策 flat（<code>adapters</code>）</td><td>5349 QA</td><td>3000</td><td>政策影子：「30/10 天取消」细节正确</td></tr>
+          <tr><td>ICA（<code>adapters_ica</code>）</td><td>3755 ICA QA</td><td>3000</td><td>有条件分支思维但整体弱于 flat</td></tr>
+          <tr><td>安抚（<code>adapters_x</code>）</td><td>510 真实对话</td><td>2000</td><td>英文咆哮→DM 官方话术，泛化成功</td></tr>
+          <tr><td>guardrail（<code>adapters_gr</code>）</td><td>120 对</td><td>1500</td><td>三类越界全拦截</td></tr>
+        </table>
+        <div id="mlx-skill-demo">加载样例…</div>
+        <details><summary>编排路由器怎么工作的（点开）</summary><div class="dg-body">查表路由用三条正则（政策词 / 越界词 / 咆哮词），命中后按需 <code>load(model, adapter_path=…)</code> 挂载对应 LoRA 并缓存（0.6B-4bit 每次挂载 ~2s，demo 可接受）。生产版会把规则分类器换成训练好的意图分类，并常驻多 adapter。<b>面试点</b>：这正是 Airbnb《From Monolithic Blending to Agentic Orchestration》的思路——多技能一锅炖会互相污染（安抚腔毁掉政策准确性），按需路由才是正解。</div></details>
+      </div>
+
+      <div class="dg-card" style="margin-top:14px">
+        <h4>DPO 翻盘：rejected 质量决定生死 <span class="dg-tag">dpo_train.py · 手写训练循环</span></h4>
+        <div class="stat-row">
+          <div class="stat"><div class="k">0.6B 偏好准确率</div><div class="v">53% → <b style="color:#059669">97%</b></div></div>
+          <div class="stat"><div class="k">0.6B margin</div><div class="v">+150 → +310</div></div>
+          <div class="stat"><div class="k">4B 偏好准确率</div><div class="v">90% → <b style="color:#059669">100%</b></div></div>
+          <div class="stat"><div class="k">4B margin</div><div class="v">+232.6 → <b>+422.7</b></div></div>
+          <div class="stat"><div class="k">4B 训练成本</div><div class="v">200 步 · 283s</div></div>
+        </div>
+        <div class="tip" style="margin-top:8px"><b>规模结论（两代对照）</b>：底座越强，<b>偏好基线越高</b>（0.6B 参考模型 53% → 4B 参考模型 90%）——SFT 已经把大模型喂得很正，DPO 只啃最后 10% 的硬骨头（口径细节/结构贴官方）。同题对照 4B DPO 后税费/其他费用分讲、结构更贴官方口径；「SFT 管知识形状、DPO 管说话方式」在 4B 上复现成立。产物：<code>dpo_margin_4b.json</code> · <code>mlx_eval_dpo_4b.json</code>（adapters_dpo_4b，224 tensors 纯 LoRA）。</div>
+        <div class="dg-ana"><b>为啥 30M 全败、Qwen 一把成</b>：DPO 需要"差得有价值的 rejected"。30M 自己生成的 rejected 是纯胡话——像用「满分卷 vs 白卷」教学生，啥也学不到；换成<b>安抚 LoRA 的太极话术 + 底座的流利幻觉</b>当 rejected——「80 分的错答案」，模型才学得出 80 分和 100 分差在哪。</div>
+        <div id="mlx-dpo-demo">加载对照…</div>
+        <div id="mlx-dpo4b-demo"></div>
+        <details><summary>实现细节（点开：mlx-lm 原生没有 DPO，训练循环是手写的）</summary><div class="dg-body">
+          <p style="margin:8px 0"><b>先说人话：这个循环每一步在干嘛</b>——拿一道题的「好答案」和「差答案」，让训练中的模型各算一个得分；旁边还站着一个<b>冻住的参考模型</b>（训练前的原样，它不参与训练、只当参照物）。比的不是「谁分高」，而是「<b>相对参考模型，好答案比差答案涨得多不多</b>」——涨得越多，损失越小。再加一条保险：好答案自己也不许丢分太多，不然模型为了拉开差距会把语言能力改崩（防漂移锚）。</p>
+          <pre><code># 核心就这几行（完整版 dpo_train.py）
+pc, _ = seq_logp(pi_model, good_ids)    # 训练模型给「好答案」打分
+pr, _ = seq_logp(pi_model, bad_ids)     # 训练模型给「差答案」打分
+pcr, prr = ref_cache[i]                 # 参考模型的两个分（开训前一次性算好缓存，300 条仅 6 秒）
+margin = (pc - pcr) - (pr - prr)        # 相对参考模型，好答案比差答案多涨了多少
+loss = softplus(-BETA * margin) + 0.1 * nll_chosen  # margin 越大 loss 越小；0.1·NLL 是防漂移锚</code></pre>
+          <p style="margin:8px 0"><b>三个参数的人话版</b>：<code>BETA=0.1</code>——拉开差距的力度（越小越温和，防用力过猛）；<code>lr 1e-5</code>——每步挪多小（DPO 比 SFT 娇气，步子大就崩）；<code>batch 4</code>——一次看 4 道题。</p>
+          <p style="margin:8px 0"><b>踩过的三个坑（现象 → 根因 → 修法）</b>：</p>
+          <ul style="margin:4px 0 8px; padding-left:18px">
+            <li>手写 loss 时发现 mlx 没有 <code>log_sigmoid</code>/<code>log_softmax</code> → 数学上都有等价写法 → 用 <code>mx.logaddexp(0, -x)</code> 和 <code>logits - logsumexp</code> 手搓替代</li>
+            <li>一开训就炸 <code>QuantizedMatmul::vjp</code> → LoRA 的「解冻」是递归的，连带把底座<b>量化层</b>也解冻了（对量化权重求梯度必炸）→ 解冻后把内部 linear 重新 freeze</li>
+            <li>训完保存的 adapter 加载被拒「not an adapter parameter」→ norm 层被误训混进了保存文件 → 保存时过滤只留 <code>.lora_</code> 的 key</li>
+          </ul>
+          <p style="margin:8px 0"><b>面试点</b>：JD 里的 RL 项——"DPO 我不是跑命令，是手写训练循环，量化层 vjp 的坑都踩过"。</p>
+        </div></details>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════ Tab3 增补（2026-11-30 下午）：规模升级 → 检索矩阵 → 方法论 → 迁移 → 展望 ══════ -->
+  <div class="card">
+    <h2>学习路径 —— 后半场怎么读 <span class="badge b-eng">概念层在上方 · 此处按叙事递进</span></h2>
+    <p class="lead">上面的卡是「概念与工艺」，下面 7 张卡是这场战役的<b>后半场</b>：先看三天全貌，再进 4B 升级 → 检索矩阵（本场最大成果）→ 评测方法论 → 失败实验 → Agent 经验迁移 → 架构预留。按序读一遍即可完整掌握；每张卡的「面试点」都可直接对面试官讲。</p>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px">
+      <a href="#m-tl3d"    class="pill-nav">1 · 三天全貌</a>
+      <a href="#m-up4b"    class="pill-nav">2 · 4B 升级</a>
+      <a href="#m-matrix"  class="pill-nav">3 · 检索矩阵 ★</a>
+      <a href="#m-eval"    class="pill-nav">4 · 评测方法论</a>
+      <a href="#m-fail30m" class="pill-nav">5 · 失败实验</a>
+      <a href="#m-agentml" class="pill-nav">6 · Agent×ML 迁移</a>
+      <a href="#m-arch"    class="pill-nav">7 · 架构预留</a>
+    </div>
+  </div>
+
+  <div class="card" id="m-tl3d">
+    <h2>三天时间线 —— 从发现项目到矩阵收官 <span class="badge b-eng">快速学习的完整证据链</span></h2>
+    <p class="lead">这场战役的原始节奏：三天，从一个 GitHub 新仓库出发，走到「训练 × 检索」二维矩阵收官。每一跳的产出都可复查（文件全在盘上），不是叙事包装。</p>
+    <div class="dg-card">
+      <h4>三跳节奏 <span class="dg-tag">每跳都有落盘产物</span></h4>
+      <svg viewBox="0 0 680 210" font-family="-apple-system,sans-serif">
+        <path d="M 117 60 L 323 60" fill="none" stroke="#cbd5e1" stroke-width="2"/>
+        <path d="M 367 60 L 538 60" fill="none" stroke="#cbd5e1" stroke-width="2"/>
+        <path d="M 582 60 L 656 60" fill="none" stroke="#cbd5e1" stroke-width="2"/>
+        <circle cx="95" cy="60" r="22" fill="#f0f9ff" stroke="#0369a1" stroke-width="1.5"/>
+        <circle cx="345" cy="60" r="22" fill="#f0f9ff" stroke="#0369a1" stroke-width="1.5"/>
+        <circle cx="560" cy="60" r="22" fill="#ecfdf5" stroke="#059669" stroke-width="1.5"/>
+        <text x="95" y="65" text-anchor="middle" font-size="11" font-weight="600" fill="#0369a1">D1</text>
+        <text x="345" y="65" text-anchor="middle" font-size="11" font-weight="600" fill="#0369a1">D2</text>
+        <text x="560" y="65" text-anchor="middle" font-size="11" font-weight="600" fill="#059669">D3</text>
+        <text x="95" y="105" text-anchor="middle" font-size="11.5" font-weight="600" fill="#0f172a">11-28 发现</text>
+        <text x="345" y="105" text-anchor="middle" font-size="11.5" font-weight="600" fill="#0f172a">11-29 六候选夜战</text>
+        <text x="560" y="105" text-anchor="middle" font-size="11.5" font-weight="600" fill="#0f172a">11-30 矩阵收官</text>
+        <text x="95" y="126" text-anchor="middle" font-size="10" fill="#64748b">新星榜扫到 minimind</text>
+        <text x="345" y="126" text-anchor="middle" font-size="10" fill="#64748b">睡眠期无人值守</text>
+        <text x="560" y="126" text-anchor="middle" font-size="10" fill="#64748b">白天全程直播推进</text>
+        <text x="95" y="150" text-anchor="middle" font-size="10" fill="#334155">读完源码结构</text>
+        <text x="345" y="150" text-anchor="middle" font-size="10" fill="#334155">4 adapter+编排+DPO</text>
+        <text x="560" y="150" text-anchor="middle" font-size="10" fill="#334155">4B 升级+检索矩阵</text>
+        <text x="95" y="168" text-anchor="middle" font-size="10" fill="#334155">定三条技术路线</text>
+        <text x="345" y="168" text-anchor="middle" font-size="10" fill="#334155">30M 全败→Qwen 翻盘</text>
+        <text x="560" y="168" text-anchor="middle" font-size="10" fill="#334155">0.43 平手→1.23 分离</text>
+        <text x="340" y="196" text-anchor="middle" font-size="10.5" fill="#0369a1" font-weight="600">面试叙事：不是「我懂 RAG」，是「我 72 小时内从发现到量化收官，每步有数据」</text>
+      </svg>
+      <details><summary>每一跳做了什么（点开对账）</summary><div class="dg-body">
+        <p style="margin:6px 0"><b>D1（11-28）</b>：GitHub 新仓库星榜（<code>gh api search/repositories created:&gt;N天 sort=stars</code>）扫到 jingyaogong/minimind；读源码结构、跑通训练、定下 nanoGPT / minimind / MLX-LM 三条互补路线（本质→全链路→工业）。</p>
+        <p style="margin:6px 0"><b>D2（11-29）</b>：白天跑通 MLX LoRA 冒烟（100 步逐字复述训练样本）；夜里 Airbnb 数据全家桶五层落盘（990 篇帮助中心 / 510 真实对话 / 200 JD / 50 博客 / ICA 论文），六候选无人值守夜战收官——4 adapter + 编排路由器 + 30M 全败标本 + DPO 翻盘（53→97）。</p>
+        <p style="margin:6px 0"><b>D3（11-30）</b>：白天先撞「0.43 vs 0.43 平手」→ 不接受平手，量化检索命中率找出根因（瓶颈在检索层）→ 下载 Qwen3-4B（8 段并发工程）→ 同参重跑 SFT → 扩检索窗口 + 换向量检索 → 五行矩阵 1.23 收官 → 4B DPO 90→100。</p>
+        <p style="margin:6px 0"><b>面试点</b>：快速学习的证明不是「学得快」三个字，是<b>节奏可验证</b>——每一跳的产物、失败与反转都有落盘文件和判卷分数。追问任何一步都能下钻到原始数据。</p>
+      </div></details>
+    </div>
+  </div>
+
+  <div class="card" id="m-up4b">
+    <h2>基座升级：0.6B → Qwen3-4B <span class="badge b-eng">同参数对照实验 · 2026-11-30</span></h2>
+    <p class="lead">平手逼出来的升级：0.6B 考卷双弱（0.43/0.43），分不清「路线问题」还是「模型太小」。升级的唯一正确姿势是<b>只换基座、其他全部不动</b>——同样的 5082 条数据、同样的 rank8/scale20/16 层/lr 1e-4，这样分数变化才能归因给「规模」这一个变量。</p>
+    <div class="stat-row">
+      <div class="stat"><div class="k">底座</div><div class="v">Qwen3-4B · 4bit · 2.26GB</div></div>
+      <div class="stat"><div class="k">SFT 步数/耗时</div><div class="v">1500 步 · ~25 分钟</div></div>
+      <div class="stat"><div class="k">loss</div><div class="v">5.585 → 1.371</div></div>
+      <div class="stat"><div class="k">吞吐</div><div class="v">~950 tok/s（64GB 统一内存）</div></div>
+    </div>
+    <div class="dg-card">
+      <h4>为什么选 4bit 量化底座 <span class="dg-tag">QLoRA 结论的直接应用</span></h4>
+      <div class="dg-ana"><b>先说人话</b>：QLoRA 论文的核心结论是「<b>4bit 量化的底座 + 全精度的 LoRA 小矩阵 ≈ 全精度微调的效果</b>」。类比：教科书印得粗糙（4bit），但便利贴（LoRA）用最好的笔写——学习质量几乎不打折，书包却轻了一大半。</div>
+      <table class="cmp" style="margin-top:8px">
+        <tr><th>方案</th><th>训练内存</th><th>64GB 机器怎么选</th></tr>
+        <tr><td>bf16 全精度底座</td><td>~19GB</td><td>能跑，余量少</td></tr>
+        <tr><td><b>4bit 量化底座（选它）</b></td><td><b>~7GB</b></td><td>宽裕，可加长上下文/大批次</td></tr>
+      </table>
+      <details><summary>下载工程：8 段并发提速 12 倍（点开）</summary><div class="dg-body">
+        <p style="margin:6px 0"><b>三连败实录</b>：①pyenv 的 <code>huggingface-cli</code> 卡死不读系统代理 → 杀；②hf-mirror 用 venv 里 CLI 报 no such file → 新版 <code>huggingface_hub</code> 的 CLI 入口改名 <code>hf</code>（<code>huggingface-cli</code> 没了）；③<code>hf</code> 单流 350KB/s，2.26GB 要一个多小时。</p>
+        <p style="margin:6px 0"><b>修法</b>：curl HEAD 拿文件总长 → 切 8 段 Range 并发下（<code>/tmp/dl4b.py</code>）→ 合并校验 → 实测 4.9MB/s，12 倍提速。小文件（config/tokenizer）直接 curl。</p>
+        <p style="margin:6px 0"><b>面试点</b>：模型分发不只是「下载」，是断点续传/校验/并发调度的工程题——经验直接可迁移。</p>
+      </div></details>
+      <details><summary>fuse 衔接：SFT 产物怎么进 DPO（点开）</summary><div class="dg-body">DPO 需要「训练中的模型 vs 冻住的参考模型」两个角色。做法：SFT 完把 adapter 烘进底座（<code>mlx_lm fuse</code>）得到 <code>models/qwen4b-cs-flat</code>——它同时当 DPO 的初始化和参考模型。一条命令：<code>mlx_lm fuse --model models/Qwen3-4B-4bit --adapter-path adapters_4b --save-path models/qwen4b-cs-flat</code>。0.6B/4B 两代全用同一套脚本（全参数化 env 切换），代码零复制。</div></details>
+    </div>
+  </div>
+
+  <div class="card" id="m-matrix">
+    <h2>「规模 × 检索质量」五行矩阵 <span class="badge b-eng">本场最大成果 · 面试黄金叙事</span></h2>
+    <p class="lead">4B 升级后同卷重考：<b>flat 0.63 vs rag 0.63，仍然平手</b>。不接受平手 → 写独立脚本量化「检索命中率」→ 发现瓶颈根本不在模型，在检索层 → 扩窗口 + 换向量检索 → 分数一路单调上到 1.23。这条「平手→拆解→修复→分离」的完整因果链，比任何漂亮数字都值钱。</p>
+    <table class="cmp">
+      <tr><th>配置</th><th>检索命中率</th><th>flat（权重注入）</th><th>rag（检索注入）</th><th>结论</th></tr>
+      <tr><td>0.6B + BM25 top2</td><td>30%</td><td>0.43</td><td>0.43</td><td>双弱：末端读不懂检索结果</td></tr>
+      <tr><td>4B + BM25 top2</td><td>30%</td><td>0.63</td><td>0.63</td><td><b>平手假象</b>：瓶颈移到了检索层</td></tr>
+      <tr><td>4B + BM25 top4</td><td>47%</td><td>0.60</td><td>0.87</td><td>扩窗口即分离</td></tr>
+      <tr><td>4B + 向量 top4（bge ONNX）</td><td><b>73%</b></td><td>0.60</td><td><b>1.10</b></td><td>因果链闭合：zero 12→5</td></tr>
+      <tr><td><b>4B + 向量 top6</b></td><td><b>80%</b></td><td>0.60</td><td><b style="color:#059669">1.23</b></td><td>单调到头：残余 5 题是硬核（知识不在 KB）</td></tr>
+    </table>
+    <div class="dg-card" style="margin-top:12px">
+      <h4>两条曲线的同步上升 = 因果链闭合 <span class="dg-tag">retrieval_bench · vec_bench</span></h4>
+      <svg viewBox="0 0 680 240" font-family="-apple-system,sans-serif">
+        <!-- 轴 -->
+        <path d="M 70 30 L 70 190 L 620 190" fill="none" stroke="#94a3b8" stroke-width="1.2"/>
+        <text x="40" y="26" font-size="10.5" fill="#64748b">命中率%</text>
+        <text x="618" y="18" font-size="10.5" fill="#64748b" text-anchor="end">配置 →</text>
+        <!-- 网格刻度 30/80 -->
+        <path d="M 70 158 L 620 158" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3 4"/>
+        <text x="62" y="162" font-size="9.5" fill="#94a3b8" text-anchor="end">30</text>
+        <path d="M 70 55 L 620 55" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3 4"/>
+        <text x="62" y="59" font-size="9.5" fill="#94a3b8" text-anchor="end">80</text>
+        <!-- 命中率线（橙）：30,30,47,73,80 → y=158,158,120,66,55  x=110,240,370,500,600 -->
+        <polyline points="110,158 240,158 370,120 500,66 600,55" fill="none" stroke="#d97706" stroke-width="2.2"/>
+        <g fill="#d97706">
+          <circle cx="110" cy="158" r="4"/><circle cx="240" cy="158" r="4"/><circle cx="370" cy="120" r="4"/><circle cx="500" cy="66" r="4"/><circle cx="600" cy="55" r="4"/>
+        </g>
+        <g font-size="10" fill="#b45309" font-family="'SF Mono',Menlo,monospace">
+          <text x="110" y="176" text-anchor="middle">30%</text><text x="240" y="176" text-anchor="middle">30%</text><text x="370" y="138" text-anchor="middle">47%</text><text x="500" y="56" text-anchor="middle">73%</text><text x="588" y="50" text-anchor="end">80%</text>
+        </g>
+        <!-- rag 分线（绿，右轴 0.43~1.23 映射 y=185~35）：0.43→185 0.63→152 0.87→107 1.10→68 1.23→46 -->
+        <polyline points="110,185 240,152 370,107 500,68 600,46" fill="none" stroke="#059669" stroke-width="2.2"/>
+        <g fill="#059669">
+          <circle cx="110" cy="185" r="4"/><circle cx="240" cy="152" r="4"/><circle cx="370" cy="107" r="4"/><circle cx="500" cy="68" r="4"/><circle cx="600" cy="46" r="4"/>
+        </g>
+        <g font-size="10" fill="#047857" text-anchor="middle" font-family="'SF Mono',Menlo,monospace">
+          <text x="110" y="200">0.43</text><text x="240" y="167">0.63</text><text x="370" y="122">0.87</text><text x="500" y="83">1.10</text><text x="604" y="36">1.23</text>
+        </g>
+        <!-- flat 分线（灰平线 0.60）：y≈124 -->
+        <path d="M 240 124 L 600 124" fill="none" stroke="#94a3b8" stroke-width="1.6" stroke-dasharray="5 4"/>
+        <text x="590" y="118" font-size="10" fill="#64748b" text-anchor="end" font-family="'SF Mono',Menlo,monospace">flat 0.60 恒定</text>
+        <!-- 配置标签 -->
+        <g font-size="9.5" fill="#334155" text-anchor="middle">
+          <text x="110" y="222">0.6B</text><text x="110" y="234">BM25 top2</text>
+          <text x="240" y="222">4B</text><text x="240" y="234">BM25 top2</text>
+          <text x="370" y="222">4B</text><text x="370" y="234">BM25 top4</text>
+          <text x="500" y="222">4B</text><text x="500" y="234">向量 top4</text>
+          <text x="600" y="222">4B</text><text x="600" y="234">向量 top6</text>
+        </g>
+        <!-- 图例 -->
+        <circle cx="90" cy="14" r="4" fill="#d97706"/><text x="100" y="18" font-size="10.5" fill="#b45309">检索命中率</text>
+        <circle cx="190" cy="14" r="4" fill="#059669"/><text x="200" y="18" font-size="10.5" fill="#047857">rag 答题分（judge）</text>
+      </svg>
+      <div class="dg-ana"><b>两因子拆解（说人话）</b>：RAG 的最终成绩 = <b>检索命中率 × 末端答题率</b>——先「找对资料」再「读懂资料」，是乘法不是加法，一项为零全盘为零。0.6B 是「资料递到手也读不懂」（末端弱）；4B+BM25top2 是「读得懂但递错了资料」（检索弱，所以平手是假象）；两因子各自修到位，分数才一路 1.23。同场 <b>flat 恒定 0.60 不动</b>——rank8 LoRA 的容量天花板：权重注入这条路 0.63 就是上限，检索这条路才刚刚开始。</div>
+      <details><summary>命中率是怎么量化的（点开：bench_retrieval.py / vec_bench.py）</summary><div class="dg-body">
+        <p style="margin:6px 0">不拍脑袋，用 judge 独立判卷：把每题的检索结果（top6 篇目 + 官方标准答案）交给 deepseek，判「哪几篇真正包含答题要点」。一次 30 题跑完，<b>top2/top4/top6 三档命中率同时得出</b>（hit_layers ≤ k 即命中）。</p>
+        <p style="margin:6px 0">BM25（关键词匹配）vs 向量（语义匹配）：同一协议下 top2 命中率 <b>30% vs 67%</b>——向量检索换成 <code>Xenova/bge-small-zh-v1.5</code> 的 ONNX 版（95MB），CLS pooling + L2 归一化 + 查询加检索指令前缀，KB 977 篇嵌入一次缓存 <code>vec_kb.npy</code>。<b>977 篇规模根本不需要 FAISS</b>——numpy 矩阵乘就是完整向量检索（面试点：工程上先量规模再选型，不为 9 亿向量上 billion-scale 索引）。</p>
+        <p style="margin:6px 0"><b>对照 Airbnb 论文</b>：他们的「RAG 占优」结论前提是<b>生产级检索器</b>。我们第一轮的「平手」恰好反向补足了实验条件——烂检索器会让 RAG 优势完全消失。这层对照是面试里最容易被追问、也最能展示实验设计能力的部分。</p>
+      </div></details>
+    </div>
+  </div>
+
+  <div class="card" id="m-eval">
+    <h2>评测方法论 —— 让分数可信的四道工序 <span class="badge b-eng">JD「eval」词的正面回答</span></h2>
+    <p class="lead">所有结论的底座是一套评测流水线：30 题固定考卷 → 模型答题 → LLM judge 打分 → 复现性校验。这里没有「感觉变好了」，只有可复查的分数。</p>
+    <div class="dg-card">
+      <h4>judge 判卷协议 <span class="dg-tag">judge_quiz.py · deepseek-chat · temperature=0</span></h4>
+      <table class="cmp">
+        <tr><th>工序</th><th>做法</th><th>为什么</th></tr>
+        <tr><td>① 固定考卷</td><td>30 题一次性生成、永久落盘 <code>quiz.jsonl</code></td><td>所有配置考同一张卷，分数才能横比</td></tr>
+        <tr><td>② 三档评分</td><td>judge 按标准答案给 0（错）/ 1（partial）/ 2（full），算均分</td><td>二值评分丢信息——「答了一半」和「全错」是两种失败</td></tr>
+        <tr><td>③ 降温判卷</td><td>judge 温度 0、JSON 限定输出</td><td>判卷本身不能引入随机性</td></tr>
+        <tr><td>④ 复现性校验</td><td>flat 同答案两轮独立判卷 → <b>0.60 / 0.60 完全一致</b></td><td>证明 judge 稳定，分数差异归给模型不归给裁判</td></tr>
+      </table>
+      <div class="dg-ana"><b>类比</b>：judge 是请来的阅卷老师。考前先让他把同一份卷子判两遍——两遍分数一样，才敢让他阅卷。这一步很多人省，省了之后所有数字都说不清是模型变了还是裁判飘了。</div>
+      <details><summary>负结果也是结果：两条「平手/失败→根因→修复」链（点开）</summary><div class="dg-body">
+        <p style="margin:6px 0"><b>链一</b>：0.6B 双弱（0.43/0.43）→ 4B 重考仍平手（0.63/0.63）→ 顺手量化检索命中率 → 发现瓶颈在检索层不在模型 → 修检索 → 1.23。如果第一轮就「接受平手、换题重跑」，这条链就断了。</p>
+        <p style="margin:6px 0"><b>链二</b>：top2 平手的表面下，结构并不平——rag 赢的 6 题全是 0 vs 2（地名/数字细节题，检索命中即满分），flat 赢的 10 题多是 1 vs 0（BM25 检索偏了答非所问，flat 泛化保底 1 分）。<b>互有胜负抵消出假平手</b>——只看总分会完全漏掉这个结构。</p>
+        <p style="margin:6px 0"><b>面试点</b>：eval 的核心不是跑分，是<b>让每个数字都可解释、可复现、可归因</b>。这是工程师和调参侠的分界线。</p>
+      </div></details>
+    </div>
+  </div>
+
+  <div class="card" id="m-fail30m">
+    <h2>失败实验标本室 —— 30M 从零模型全灭记录 <span class="badge b-eng">失败被系统化记录才有价值</span></h2>
+    <p class="lead">minimind 30M（从零预训练）上所有「把知识塞进去」的尝试全部失败，且失败方式各有不同——每一条都排除了一种假设，最终收敛出一个有普适性的结论。</p>
+    <div class="dg-card">
+      <h4>五种死法 <span class="dg-tag">smoke_policy_lora.py · dpo_airbnb_cs_512.pth 留作标本</span></h4>
+      <table class="cmp">
+        <tr><th>实验</th><th>参数</th><th>死状</th><th>排除了什么假设</th></tr>
+        <tr><td>全量政策 rank16 × 6 轮</td><td>LoRA rank16</td><td>只学会语气，不学知识</td><td>「轮数不够」</td></tr>
+        <tr><td>全量政策 rank64 × 6 轮</td><td>LoRA rank64</td><td>同上</td><td>「rank 容量不够」</td></tr>
+        <tr><td>窄域退款 835 条 rank64 × 8 轮</td><td>单话题窄域</td><td>答非所问</td><td>「数据太杂」</td></tr>
+        <tr><td>DPO lr 4e-8 / 1e-6 / 1e-7</td><td>三档学习率</td><td>无变化 / 遗忘复读 / 同复读</td><td>「DPO 超参没调对」</td></tr>
+        <tr><td>DPO rejected=胡话</td><td>数据设计</td><td>dpo_loss 0.13-0.17 没信号</td><td>「训练再久就行」</td></tr>
+      </table>
+      <div class="dg-ana"><b>金句结论</b>：<b>LoRA 是微调不是注入</b>——它在既有概念间调权重，不能凭空造概念。30M 模型的「世界」里根本没有「取消政策」这个概念，LoRA 无处可调。Qwen3-0.6B 同样数据能出「政策影子」，正反两面印证：知识注入的前提是底座有先验。类比：给一本空白的笔记本贴彩色便利贴，贴再多也变不成教科书。</div>
+      <details><summary>这组失败在面试里怎么讲（点开）</summary><div class="dg-body">顺序讲：先说假设（LoRA 能不能给从零小模型注入知识）→ 再说五组对照逐一排除（轮数/容量/数据纯度/DPO 超参/rejected 质量）→ 最后给收敛结论 + 正例印证。结构是标准的<b>排除法实验设计</b>，比「我做成了」更能展示科学方法。30M 的失败标本（<code>dpo_airbnb_cs_512.pth</code>）故意保留——「我连失败的 checkpoint 都留着，随时可复查」。</div></details>
+    </div>
+  </div>
+
+  <div class="card" id="m-agentml">
+    <h2>Agent 工程师 × ML —— 经验迁移对照表 <span class="badge b-eng">「你的 Agent 经验怎么用在 ML」的正面回答</span></h2>
+    <p class="lead">这场战役里每个 ML 概念都有一个 Agent/工程侧的对应物——四组迁移类比，每组都是「我不用从零学，我只是换了个名字」的直接证据。</p>
+    <div class="dg-card">
+      <h4>四组迁移 <span class="dg-tag">左边是旧知识 · 右边是这次学到的新知识</span></h4>
+      <table class="cmp">
+        <tr><th>Agent/工程侧（已知）</th><th>ML 侧（这次学到）</th><th>共享的本质</th></tr>
+        <tr><td>tool-use 路由：按意图选工具</td><td>多 LoRA 编排路由：按意图挂 adapter</td><td><b>分诊</b>——一个请求先进分类器再派给专家。这次连「混技能会互相污染」（安抚腔毁政策准确率）都是同一个坑：路由做不好就全串味</td></tr>
+        <tr><td>插件系统：核心进程 + 按需加载插件</td><td>multi-LoRA 服务化（LoRAX 模式）</td><td><b>热插拔</b>——底座常驻内存，adapter 像插件按需挂载/卸载/缓存。区别只在挂载成本：进程内 ~ms，MLX load ~2s，所以生产要常驻池</td></tr>
+        <tr><td>人机协作闭环：用户修订 → 数据 → 改进</td><td>Agent-in-the-Loop 飞轮：客服修订 → SFT 数据 → 模型升级</td><td><b>反馈回路</b>——510 条 X 官方回复就是「人工修订信号」的产物。飞轮不是独立组件，是把反馈管线的产物直接喂回训练</td></tr>
+        <tr><td>外部记忆/RAG：查文档再回答 vs 死记硬背</td><td>RAG vs 权重注入（SFT）</td><td><b>知识放哪</b>——外部可更新的（查）vs 内化的（练）。这次的量化结论：不是二选一，是<b>检索质量 × 模型能力的乘积</b>；知识频繁变（政策）用 RAG，稳定行为方式（口径/语气）用 SFT/DPO</td></tr>
+      </table>
+      <div class="dg-ana"><b>一句话版本（面试开场就能用）</b>：「我原来做 Agent 的分诊/插件/反馈闭环/外部记忆，这次在模型权重层面把同一套架构又做了一遍——区别只是『专家』从 API 变成了 LoRA adapter，『插件市场』变成了 adapter 文件。架构思维完全同构。」</div>
+      <details><summary>这个叙事为什么值钱（点开）</summary><div class="dg-body">MLE 岗位面试官对 Agent 背景候选人的默认担忧是「会不会只会调 API、不懂模型内部」。这张表把担忧反转成优势：我不是从零学 ML，是<b>带着架构直觉进入权重层</b>，且每条迁移都有动手实验背书（不是纸上类比）——路由器真跑通了三路分诊，multi-LoRA 真踩了 2s 挂载成本的坑，飞轮真用 510 条数据训出了泛化的安抚 LoRA，RAG vs SFT 真有五行矩阵的量化结论。</div></details>
+    </div>
+  </div>
+
+  <div class="card" id="m-arch">
+    <h2>架构预留 —— 从 demo 到生产还差什么 <span class="badge b-eng">工程拓展路线 · 持续强化方向</span></h2>
+    <p class="lead">现在的成果是单机 demo 级。往生产走每一步都有明确路径——这既是后续持续强化的施工图，也是面试里「你知不知道自己 demo 的边界」的标准答案。</p>
+    <div class="dg-card">
+      <h4>五条拓展线 <span class="dg-tag">按依赖顺序排 · 每条标明现有地基</span></h4>
+      <table class="cmp">
+        <tr><th>线</th><th>现状（demo 地基）</th><th>生产形态</th><th>关键工程点</th></tr>
+        <tr><td>① multi-LoRA 服务化</td><td>MLX 按需 load（~2s/次）+ 正则路由</td><td>adapter 常驻池 + 意图分类器路由（对齐 LoRAX/vLLM multi-LoRA）</td><td>挂载成本量化、adapter 显存预算、路由准确率评测</td></tr>
+        <tr><td>② 检索层升级</td><td>numpy 点积 + bge-small ONNX（977 篇）</td><td>向量库 + <b>hybrid 检索</b>（向量∪BM25 融合去重）</td><td>残余 5 题 zero 的主力修法：两路召回互补；规模大才上 FAISS/HNSW</td></tr>
+        <tr><td>③ ICA-RAG vs 编排器对照</td><td>两条路各通了，没对撞</td><td>同卷量化：检索注入 vs 权重路由的准确率对照</td><td>待办已立（lora.md 第七节）；直接补「检索 vs 权重」二维实验的另一维</td></tr>
+        <tr><td>④ 推理服务化</td><td>mlx_lm.generate 单进程</td><td>OpenAI 兼容 server + 流式 + 并发批处理</td><td>mlx-lm 自带 server 可直接起；批处理吞吐、KV cache 复用</td></tr>
+        <tr><td>⑤ 飞轮数据管线自动化</td><td>手工五层落盘（990 篇/510 对话/200 JD）</td><td>定期抓取 → 清洗 → QA 合成 → 增量 SFT 全自动</td><td>数据版本化（每次训练可追溯到数据快照）、合成 QA 质量抽检</td></tr>
+      </table>
+      <div class="dg-ana"><b>架构判断（说人话）</b>：这套系统的骨架是「<b>路由层 + 专家池 + 检索层 + 评测闭环</b>」四件套——现在四件都有能跑的最小实现，生产化是每件各自变强，不需要推倒重来。这也是第一天就定「编排路由器」架构的回报：加专家 = 加 adapter 文件 + 路由表一行，零代码改动。</div>
+      <details><summary>面试里怎么讲边界（点开）</summary><div class="dg-body">主动讲边界比被问出来体面：「现在路由是正则、检索是单路、服务是单进程——三个都知道生产该长什么样（意图分类 / hybrid / 并发 server），但 demo 阶段先验证核心假设（知识能不能注入、检索值不值得修），工程包装放到假设验证之后。顺序是先证明方向对，再堆工程量。」——这本身就是工程判断力的展示。</div></details>
+    </div>
+  </div>
+
+  <!-- 学习迭代记录 -->
+  <div class="card">
+    <h2>学习迭代记录</h2>
+    <p class="lead">实时读取 <code>experiments/lab_notes.md</code>，按迭代分块、最新在上，点卡片展开详情。</p>
+    <div class="notes" id="notes">加载中…</div>
+    <button id="notes-more" style="display:none" onclick="renderNotes()">加载更多</button>
+  </div>
+
+  <p class="footer-tip">本地 server：<code>experiments/serve.py</code> · 127.0.0.1:8790 · 触发按钮走白名单 API，无 shell 拼接</p>
+</div>
+<script>
+// 每个 tab 记住自己的滚动位置，切换时恢复（不混用）
+const tabScroll = { 1: 0, 2: 0, 3: 0 };
+function showTab(n) {
+  const prev = document.querySelector('.tabpane.active');
+  if (prev) tabScroll[parseInt(prev.id.slice(4))] = window.scrollY;
+  for (let i = 1; i <= 3; i++) {
+    document.getElementById('pane' + i).classList.toggle('active', i === n);
+    document.getElementById('tabbtn' + i).classList.toggle('active', i === n);
+  }
+  if (n === 2) initMmCharts();
+  window.scrollTo(0, tabScroll[n] || 0);
+}
+async function runJob(key, btn) {
+  if (btn) { btn.disabled = true; btn.textContent = '已触发…'; }
+  const r = await fetch('/api/run', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({key}) });
+  const j = await r.json();
+  if (!r.ok) { alert('触发失败: ' + (j.error || r.status)); if (btn) { btn.disabled = false; } return; }
+  pollJob(btn);
+}
+function pollJob(btn) {
+  const t = setInterval(async () => {
+    const s = await (await fetch('/api/status')).json();
+    if (s.job.key === null) {
+      clearInterval(t);
+      if (btn) { markBtn(btn, null); }
+    }
+  }, 2000);
+}
+// 服务端有 job 在跑时，把对应触发按钮灰化（原文+省略号动效）；job 结束统一恢复
+// 生成任务依赖训练产物：训练在跑时对应「生成」按钮呈等待态（纯灰化，无点点点——
+// 点点点只属于正在干活的按钮）
+const SAMPLE_DEPS = {
+  nanogpt_sample: 'nanogpt_train',
+  nanogpt_tangshi_sample: 'nanogpt_tangshi_train',
+  quantangshi_sample: 'quantangshi_train',
+};
+function markBtn(b, mode) {  // mode: 'busy' 干活中（点点点） | 'wait' 等待依赖 | null 恢复
+  if (mode) {
+    if (!b.disabled) { b.dataset.done = b.textContent; b.disabled = true; }
+    b.classList.remove('btn-busy', 'btn-wait');
+    b.classList.add(mode === 'wait' ? 'btn-wait' : 'btn-busy');
+  } else {
+    b.disabled = false; b.classList.remove('btn-busy', 'btn-wait');
+    b.textContent = b.dataset.done || b.textContent;
+  }
+}
+function setJobBtn(key, busy) {
+  if (!busy) return;
+  document.querySelectorAll(`button[onclick*="'${key}'"]`).forEach(b => markBtn(b, 'busy'));
+  for (const [s, dep] of Object.entries(SAMPLE_DEPS))
+    if (dep === key) document.querySelectorAll(`button[onclick*="'${s}'"]`).forEach(b => markBtn(b, 'wait'));
+}
+function releaseAllBusy() {
+  document.querySelectorAll('button.btn-busy, button.btn-wait').forEach(b => markBtn(b, null));
+}
+
+// 状态轮询
+let _jobShown = null;
+async function refreshStatus() {
+  try {
+    const s = await (await fetch('/api/status')).json();
+    document.getElementById('mm-run').textContent = s.minimind_running ? '运行中 ✓' : '已结束';
+    document.getElementById('mm-snaps').textContent = s.snapshots.length;
+    const lt = s.log_tail && s.log_tail.length ? s.log_tail[s.log_tail.length - 1] : '';
+    const m = lt.match(/loss: ([\d.]+)/);
+    document.getElementById('mm-loss').textContent = m ? m[1] : '–';
+    setSt('st2', s.minimind_running ? 'run' : 'idle', s.minimind_running ? '跑着' : '完成');
+    setSt('st1', s.nanogpt_running ? 'run' : 'idle', s.nanogpt_running ? '跑着' : '完成');
+    setSt('st3', 'queue', '排队');
+    // log 区与服务端 job 同步：API 触发（非页面按钮）的任务也能在页面上看到实时输出
+    const jk = s.job && s.job.key;
+    if (jk && jk !== _jobShown) {
+      _jobShown = jk;
+      setJobBtn(jk, true);
+      let txt = `已启动 ${jk}，等待 log 输出…`;
+      try {
+        const lg = await (await fetch('/api/joblog?key=' + jk)).json();
+        if (lg.tail && lg.tail.length) txt = lg.tail.join('\n');
+      } catch (e) { /* 该 job 无独立 logfile，用 tail 兜底 */ }
+      const box0 = document.getElementById('ng-result');
+      box0.style.display = '';
+      box0.textContent = txt;
+    } else if (jk && s.job.tail && s.job.tail.length) {
+      document.getElementById('ng-result').textContent = s.job.tail.join('\n');
+    } else if (!jk && _jobShown && _jobShown !== 'idle-loaded') {
+      // 服务端 job 结束：保留最终 log，只补一行完成提示（状态由本轮轮询自然刷新）
+      _jobShown = null;
+      releaseAllBusy();
+      const box = document.getElementById('ng-result');
+      if (!box.textContent.includes('—— 任务结束'))
+        box.textContent += '\n—— 任务结束 ——';
+    } else if (!jk && _jobShown === null && s.job && s.job.last_key) {
+      // 页面刚加载且服务端空闲：结果框保持隐藏（用户没点按钮不出东西），只记哨兵防重复判断
+      _jobShown = 'idle-loaded';
+    }
+    if (s.stages) renderStages(s.stages);
+  } catch (e) { /* server down */ }
+}
+// 六步流水线状态上色：done 绿 / running 蓝 / queued 灰
+function renderStages(stages) {
+  const colors = {
+    done:    { stroke: '#059669', fill: '#f0fdf4', text: '#059669' },
+    running: { stroke: '#0369a1', fill: '#f0f9ff', text: '#0369a1' },
+    queued:  { stroke: '#94a3b8', fill: '#ffffff', text: '#94a3b8' },
+  };
+  const mark = { done: '✓ ', running: '● ', queued: '' };
+  stages.forEach((stg, i) => {
+    const c = colors[stg.st] || colors.queued;
+    const r = document.getElementById('pn' + (i + 1));
+    const t = document.getElementById('pd' + (i + 1));
+    if (r) { r.setAttribute('stroke', c.stroke); r.setAttribute('fill', c.fill); }
+    if (t) {
+      t.textContent = mark[stg.st] + stg.detail;
+      t.setAttribute('fill', stg.st === 'queued' ? '#94a3b8' : c.text);
+      t.setAttribute('font-weight', stg.st === 'running' ? '600' : '400');
+    }
+  });
+}
+function setSt(id, cls, text) { const el = document.getElementById(id); el.className = 'st ' + cls; el.textContent = text; }
+refreshStatus(); setInterval(refreshStatus, 10000);
+
+// ===== 四版对照评测 =====
+async function runEval(btn) {
+  markBtn(btn, 'busy');
+  const r = await fetch('/api/run', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({key: 'eval_compare'}) });
+  const j = await r.json();
+  if (!r.ok) { markBtn(btn, null); alert('触发失败: ' + (j.error || r.status)); return; }
+  const t = setInterval(async () => {
+    const s = await (await fetch('/api/status')).json();
+    if (s.job.key === null) { clearInterval(t); markBtn(btn, null); loadEval(); }
+  }, 5000);
+}
+function renderEval(rep) {
+  const names = [['pretrain','② 预训练版 · 只会续话'], ['full_sft','③ 指令微调版'], ['lora_merged','④ LoRA 合并版'], ['dpo','⑤ 偏好对齐版']];
+  const clean = s => (s || '').replace(/�/g, '');  // 80 token 截断切在汉字字节中间会产生乱码符
+  let h = '';
+  rep.questions.forEach((q, qi) => {
+    h += `<div class="dg-card" style="padding:12px 14px;margin-bottom:10px"><h4 style="font-size:13px">Q：${q}</h4>`;
+    names.forEach(([k, label]) => {
+      const m = rep.models[k];
+      if (!m) return;
+      const ans = clean(m.answers[qi]);
+      const preview = ans.split('\n')[0].slice(0, 64);
+      h += `<details style="margin-top:6px"><summary>${label} · ${preview}${ans.length > 64 || ans.includes('\n') ? '…' : ''}</summary>` +
+           `<div style="margin-top:4px;color:#334155;white-space:pre-wrap;font-size:12px">${ans}</div></details>`;
+    });
+    h += `</div>`;
+  });
+  const d = rep.meta && rep.meta.temperature != null;
+  h += `<div style="margin-top:8px;font-size:11px;color:#94a3b8">每问固定 seed=42 可复现${d ? ` · temperature ${rep.meta.temperature} · max_new_tokens ${rep.meta.max_new_tokens}` : ''} · 点版本行展开全文</div>`;
+  return h;
+}
+async function loadEval() {
+  try {
+    const rep = await (await fetch('/api/eval')).json();
+    document.getElementById('eval-report').innerHTML = rep.models && Object.keys(rep.models).length ? renderEval(rep) : '';
+  } catch (e) { /* server down */ }
+}
+loadEval();
+async function runMount(btn) {
+  markBtn(btn, 'busy');
+  const r = await fetch('/api/run', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({key: 'lora_verify'}) });
+  const j = await r.json();
+  if (!r.ok) { markBtn(btn, null); alert('触发失败: ' + (j.error || r.status)); return; }
+  const t = setInterval(async () => {
+    const s = await (await fetch('/api/status')).json();
+    if (s.job.key === null) { clearInterval(t); markBtn(btn, null); loadMount(); }
+  }, 5000);
+}
+function renderMount(rep) {
+  const labels = [['base','基座（没挂小抄）'], ['mounted','挂载版（运行时叠加）'], ['merged','合并版（小抄抄进权重）']];
+  const clean = s => (s || '').replace(/�/g, '');
+  const d = rep.logits_dist;
+  let h = `<div style="font-size:12.5px;line-height:1.7">` +
+    `<div>① <b>可行性</b>：lora_B 非零 <b>${rep.lora_b_nonzero}/${rep.lora_b_total}</b> 层 → adapter 权重真的加载上了（load_lora 是 strict=False，加载失败会静默——必须数它）</div>` +
+    `<div>② <b>合理性</b>：挂载 vs 合并 logits 距离 <b>${d.mounted_vs_merged}</b>（≈0，浮点噪声级）＝ 数学等价；挂载 vs 基座 <b>${d.mounted_vs_base}</b> → 等价比 <b>${Math.round(d.mounted_vs_base / Math.max(d.mounted_vs_merged, 1e-9))}:1</b></div>` +
+    `<div>③ <b>效果</b>：logits 差异大 ≠ 表面回答会变——LoRA 大改模型内部偏好但可能不翻转 top-1 选字，且部分 prompt 是 SFT 采样悬崖（三版全乱续）。<b>看内部打分，别只看生成文本</b></div></div>`;
+  rep.questions.forEach((q, qi) => {
+    h += `<div class="dg-card" style="padding:10px 14px;margin-top:8px"><h4 style="font-size:12.5px">Q：${q}</h4>`;
+    labels.forEach(([k, label]) => {
+      const ans = clean((rep.answers[k] || [])[qi]);
+      const preview = ans.split('\n')[0].slice(0, 56);
+      h += `<details style="margin-top:5px"><summary>${label} · ${preview}${ans.length > 56 || ans.includes('\n') ? '…' : ''}</summary>` +
+           `<div style="margin-top:4px;color:#334155;white-space:pre-wrap;font-size:12px">${ans}</div></details>`;
+    });
+    h += `</div>`;
+  });
+  const m = rep.meta || {};
+  h += `<div style="margin-top:6px;font-size:11px;color:#94a3b8">adapter ${m.adapter || ''} · rank ${m.rank} · seed ${m.seed} · 全程 CPU 推理 · 点版本行展开全文</div>`;
+  return h;
+}
+async function loadMount() {
+  try {
+    const rep = await (await fetch('/api/lora_mount')).json();
+    document.getElementById('mount-report').innerHTML = rep.logits_dist ? renderMount(rep) : '';
+  } catch (e) { /* server down */ }
+}
+loadMount();
+
+// MLX-LM 基座 vs 微调对照：读 /api/mlx_eval，同 5 问两组答案
+function cleanThink(s) { return (s || '').replace(/�/g, '').replace(/<think>[\s\S]*?<\/think>/g, '').replace(/<think>/g, '').trim(); }
+function renderAnswer(s) { return inline(cleanThink(s)).replace(/\n/g, '<br>'); }
+// QA 手风琴：跨卡互斥（开一张卡就收起其他卡的展开），卡内基座/微调可同开便于对照
+// （toggle 不冒泡，走捕获阶段委托）
+function attachAccordion(scope) {
+  scope.addEventListener('toggle', e => {
+    if (!e.target.open) return;
+    const card = e.target.closest('.dg-card');
+    if (!card) return;
+    scope.querySelectorAll('.dg-card').forEach(c => {
+      if (c !== card) c.querySelectorAll('details[open]').forEach(d => { d.open = false; });
+    });
+  }, true);
+}
+async function loadMlxEval() {
+  try {
+    const rep = await (await fetch('/api/mlx_eval')).json();
+    const el = document.getElementById('mlx-eval');
+    if (!rep || !rep.questions) { el.innerHTML = '<div class="tip">报告未生成（先跑 eval_mlx.py）</div>'; return; }
+    const fin = rep.answers.finetuned || null;
+    el.innerHTML = rep.questions.map((q, i) => {
+      const base = renderAnswer((rep.answers.base || [])[i]);
+      const finBlock = fin
+        ? `<details${i === 0 ? ' open' : ''}><summary>✅ 微调后（Airbnb SFT + LoRA）</summary><div class="dg-body">${renderAnswer(fin[i]) || '(空)'}</div></details>`
+        : `<details><summary>⏳ 微调后（第二阶段完成后同题填充）</summary><div class="dg-body" style="color:#64748b">等 Airbnb QA 数据蒸馏完成 → mlx_lm.lora 领域微调 → 此处自动更新</div></details>`;
+      return `<div class="dg-card" style="margin-top:10px">
+        <h4>Q${i + 1}：${esc(q)}</h4>
+        <details${i === 0 ? ' open' : ''}><summary>❌ 基座（未微调）回答</summary><div class="dg-body">${base || '(空)'}</div></details>
+        ${finBlock}
+      </div>`;
+    }).join('');
+    attachAccordion(el);
+  } catch (e) { /* server down */ }
+}
+loadMlxEval();
+
+// 夜战六候选：编排路由样例 + DPO 前后对照（读 /api/mlx_night 聚合）
+async function loadMlxFleet() {
+  try {
+    const d = await (await fetch('/api/mlx_night')).json();
+    // ① 技能样例：安抚（英文咆哮 base vs x）+ guardrail + 编排三路
+    const sk = d.mlx_eval_skill || {};
+    const demo = document.getElementById('mlx-skill-demo');
+    if (demo && sk.empathy && sk.empathy.length) {
+      const e0 = sk.empathy[0];
+      const g0 = (sk.guardrail || [])[0] || null;
+      const orch = d.orchestrator_demo || [];
+      demo.innerHTML = `
+        <details open style="margin-top:10px"><summary>🎭 技能实测：安抚（英文咆哮 → DM 话术）</summary><div class="dg-body">
+          <b>Q：</b>${esc(e0.q)}<br>
+          <b>❌ 基座：</b>${renderAnswer(e0.base).slice(0, 200)}…<br>
+          <b>✅ 安抚 LoRA：</b>${renderAnswer(e0.x)}
+        </div></details>
+        ${g0 ? `<details style="margin-top:6px"><summary>🛡️ 技能实测：guardrail（${esc(g0.q || '')}）</summary><div class="dg-body"><b>Q：</b>${esc(g0.q || '')}<br><b>✅ guardrail：</b>${renderAnswer(g0.gr || g0.answer || '')}</div></details>` : ''}
+        ${orch.length ? `<details style="margin-top:6px"><summary>🧭 编排路由器：三问三路全命中</summary><div class="dg-body">${orch.map(o => `<b>Q：</b>${esc(o.q)}<br><b>路由→</b>${esc(o.route)}（${esc(o.desc)}）<br><b>答：</b>${renderAnswer(o.answer).slice(0, 160)}…<br>`).join('<hr style="border:none;border-top:1px dashed #cbd5e1">')}</div></details>` : ''}`;
+    }
+    // ② DPO 对照：Q3（房东取消）幻觉尾巴消失最直观
+    const dp = d.mlx_eval_dpo || [];
+    const el = document.getElementById('mlx-dpo-demo');
+    if (el && dp.length) {
+      const pick = qs => dp.filter(r => r.model === qs);
+      const ref = pick('flat'), pol = pick('flat_dpo');
+      const idx = 2; // 「房东单方面取消预订」
+      if (ref[idx] && pol[idx]) {
+        el.innerHTML = `<details open style="margin-top:10px"><summary>📋 同题对照：Q${idx + 1}　${esc(ref[idx].q)}</summary><div class="dg-body">
+          <b>❌ DPO 前（flat）：答案后半 hallucinate（"唯一身份认证…完成认证以顺利退款"驴唇不对马嘴）</b><br>${renderAnswer(ref[idx].answer)}<br><br>
+          <b>✅ DPO 后：语义连贯，幻觉尾巴消失</b><br>${renderAnswer(pol[idx].answer)}
+        </div></details>
+        <div class="tip" style="margin-top:8px"><b>如实定性</b>：DPO 改善的是<b>口径</b>（流利度/结构/复读消除/幻觉尾巴），<b>不改善事实精度</b>——具体数字仍可能不准（25/28 天 vs 真实 30/10 天），那是 SFT 知识注入的职责。两阶段分工：SFT 管知识形状，DPO 管说话方式。</div>`;
+      }
+    }
+    // ③ 4B DPO 同题对照（同 Q3，默认收起；mlx_eval_dpo_4b 已并入 /api/mlx_night）
+    const dp4 = d.mlx_eval_dpo_4b || [];
+    const el4 = document.getElementById('mlx-dpo4b-demo');
+    if (el4 && dp4.length) {
+      const pick = m => dp4.filter(r => r.model === m);
+      const ref = pick('flat'), pol = pick('flat_dpo');
+      const idx = 2;
+      if (ref[idx] && pol[idx]) {
+        el4.innerHTML = `<details style="margin-top:6px"><summary>📈 4B 同题对照：Q${idx + 1}　${esc(ref[idx].q)}（DPO 前 90% → 后 100%）</summary><div class="dg-body">
+          <b>❌ 4B DPO 前（qwen4b-cs-flat）：</b><br>${renderAnswer(ref[idx].answer)}<br><br>
+          <b>✅ 4B DPO 后（+adapters_dpo_4b）：</b><br>${renderAnswer(pol[idx].answer)}
+          <div class="tip" style="margin-top:8px"><b>规模结论</b>：4B 基线已 90%（0.6B 才 53%）——底座越强偏好基线越高，DPO 只啃最后硬骨头：口径更细（税费/其他费用分讲）、结构更贴官方；事实精度仍需检索兜底。</div>
+        </div></details>`;
+      }
+    }
+  } catch (e) { /* server down */ }
+}
+loadMlxFleet();
+
+// 代码块语法高亮（GitHub 亮色主题，全部按 Python 处理）
+document.querySelectorAll('.dg-body pre').forEach(el => {
+  el.classList.add('language-python');
+  el.removeAttribute('data-highlighted');
+  hljs.highlightElement(el);
+});
+
+// 迭代记录渲染：按 --- 分块 → 独立可折叠小卡，最新在上，默认显示 3 张
+function esc(s) { return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function inline(s) {
+  return esc(s).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
+}
+function renderInner(md) {
+  const lines = md.split('\n');
+  let html = '', i = 0;
+  while (i < lines.length) {
+    const L = lines[i];
+    if (/^#{1,4} /.test(L)) { const lv = L.match(/^#+/)[0].length; html += `<h${Math.min(lv+1,5)}>${inline(L.replace(/^#+ /,''))}</h${Math.min(lv+1,5)}>`; i++; }
+    else if (/^\|/.test(L)) { const rows = []; while (i < lines.length && /^\|/.test(lines[i])) { rows.push(lines[i]); i++; }
+      html += '<table>' + rows.filter(r=>!/^\|[\s:|-]+\|$/.test(r)).map((r,ri)=>{ const cells = r.split('|').slice(1,-1).map(c=>inline(c.trim()));
+        return '<tr>' + cells.map(c=>ri===0?`<th>${c}</th>`:`<td>${c}</td>`).join('') + '</tr>'; }).join('') + '</table>'; }
+    else if (/^[-*] /.test(L)) { const items = []; while (i < lines.length && /^[-*] /.test(lines[i])) { items.push(lines[i]); i++; }
+      html += '<ul>' + items.map(it=>'<li style="margin-left:18px">'+inline(it.replace(/^[-*] /,''))+'</li>').join('') + '</ul>'; }
+    else if (/^```/.test(L)) { i++; const buf = []; while (i < lines.length && !/^```/.test(lines[i])) { buf.push(lines[i]); i++; } i++;
+      html += '<pre class="cmd">' + esc(buf.join('\n')) + '</pre>'; }
+    else if (L.trim() === '') { i++; }
+    else { html += '<p>' + inline(L) + '</p>'; i++; }
+  }
+  return html;
+}
+function splitSections(md) {
+  const blocks = md.split(/\n---+\n/).map(b => b.trim()).filter(Boolean);
+  return blocks.map(b => {
+    const t = b.match(/^#{1,4} (.+)$/m);
+    const d = b.match(/\d{4}-\d{2}-\d{2}/);
+    // 标题上浮到卡头，正文里剥掉该行避免重复；顺手清掉标题里的 emoji（页面无 emoji 风格）
+    const body = t ? (b.slice(0, t.index) + b.slice(t.index + t[0].length)) : b;
+    const title = t ? t[1].trim().replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}️]/gu, '').trim() : '(未命名段落)';
+    return { title, date: d ? d[0] : '', html: renderInner(body) };
+  }).reverse();  // 文档序旧→新，倒成最新在上
+}
+let noteSections = [], noteShown = 0;
+function renderNotes() {
+  const box = document.getElementById('notes');
+  const BATCH = 3;
+  const next = noteSections.slice(noteShown, noteShown + BATCH);
+  next.forEach(sec => {
+    const card = document.createElement('div');
+    card.className = 'note-card';
+    card.innerHTML = `<button class="note-head"><span class="nt">${esc(sec.title)}</span>` +
+      (sec.date ? `<span class="nd">${sec.date}</span>` : '') +
+      `<span class="chev">▸</span></button><div class="note-body">${sec.html}</div>`;
+    card.querySelector('.note-head').addEventListener('click', () => card.classList.toggle('open'));
+    box.appendChild(card);
+  });
+  noteShown += next.length;
+  const more = document.getElementById('notes-more');
+  if (noteShown < noteSections.length) {
+    more.style.display = 'inline-block';
+    more.textContent = `加载更多（还有 ${noteSections.length - noteShown} 条）`;
+  } else { more.style.display = 'none'; }
+}
+fetch('/api/notes').then(r=>r.json()).then(j => {
+  noteSections = splitSections(j.notes);
+  document.getElementById('notes').textContent = '';
+  renderNotes();
+});
+document.getElementById('updated').textContent = new Date().toLocaleTimeString('zh-CN');
+// 训练循环五步动画：逐节点点亮
+function tlPlay(btn) {
+  if (btn.dataset.busy) return;
+  btn.dataset.busy = '1'; btn.classList.add('on'); btn.textContent = '播放中…';
+  const nodes = document.querySelectorAll('.dg-card .tl-node');
+  nodes.forEach(n => n.classList.remove('on'));
+  nodes.forEach((n, i) => setTimeout(() => n.classList.add('on'), 300 + i * 450));
+  setTimeout(() => {
+    nodes.forEach(n => n.classList.remove('on'));
+    btn.classList.remove('on'); delete btn.dataset.busy; btn.textContent = '播放一步训练';
+  }, 300 + nodes.length * 450 + 500);
+}
+
+// ── minimind 观察室（原 dashboard.html 内嵌）：进化史渲染 + loss/lr 图表 ──
+const DASHM = window.DASH_DATA || {curve:[], evolution:[]};
+(function renderEvo(){
+  const list = document.getElementById('evo-list'), sel = document.getElementById('prompt-sel');
+  if(!list || !DASHM.evolution.length) return;
+  const groups = {};
+  DASHM.evolution.forEach(e=>{ (groups[e.prompt] = groups[e.prompt]||[]).push(e); });
+  const prompts = Object.keys(groups);
+  let active = prompts[0];
+  function render(){
+    list.innerHTML = groups[active].map(e=>{
+      const isNoise = /loop loop|break break|乐意乐意|输入输入|hy hy|的的的/.test(e.text);
+      const noisy = e.text.replace(/(loop loop|break break|乐意乐意|输入输入|hy hy|的的的)( \1)*/g, '<span class="noise">$&</span>');
+      return `<div class="evo-card"><div class="evo-head"><div><span class="badge ${isNoise?'raw':''}">${e.src}</span></div></div><div class="evo-text">${noisy}</div></div>`;
+    }).join('');
+  }
+  sel.innerHTML = prompts.map((p,i)=>`<button class="${i===0?'active':''}" data-p="${p}">${p} <span style="opacity:.5">${groups[p].length}</span> <span style="opacity:.5">· ${groups[p][0].tag}</span></button>`).join('');
+  sel.addEventListener('click', ev=>{
+    const b = ev.target.closest('button'); if(!b) return;
+    sel.querySelectorAll('button').forEach(x=>x.classList.remove('active'));
+    b.classList.add('active'); active = b.dataset.p; render();
+  });
+  render();
+})();
+let _mmCharts = null;
+function initMmCharts(){
+  if (_mmCharts) { _mmCharts.forEach(c=>c.resize()); return; }
+  if (!window.echarts || !DASHM.curve.length) return;
+  const fmtInt = n => n.toLocaleString('en-US');
+  const c1 = echarts.init(document.getElementById('loss-chart'));
+  const c2 = echarts.init(document.getElementById('lr-chart'));
+  c1.setOption({
+    grid:{left:50,right:20,top:20,bottom:40},
+    tooltip:{trigger:'axis',formatter:p=>`step ${fmtInt(p[0].value[0])}: loss ${p[0].value[1].toFixed(3)}`},
+    xAxis:{type:'value',name:'step',max:DASHM.curve[DASHM.curve.length-1].total,axisLabel:{formatter:v=>fmtInt(v)}},
+    yAxis:{type:'value',min:2,scale:true},
+    series:[{type:'line',data:DASHM.curve.map(d=>[d.step,d.loss]),showSymbol:false,lineStyle:{color:'#0369a1',width:2},itemStyle:{color:'#0369a1'},areaStyle:{color:'rgba(3,105,161,0.06)'}}]
+  });
+  c2.setOption({
+    grid:{left:50,right:20,top:10,bottom:30},
+    tooltip:{trigger:'axis'},
+    xAxis:{type:'value',axisLabel:{formatter:v=>fmtInt(v)}},
+    yAxis:{type:'value',scale:true,axisLabel:{formatter:v=>v.toExponential(0)}},
+    series:[{type:'line',data:DASHM.curve.map(d=>[d.step,d.lr]),showSymbol:false,lineStyle:{color:'#94a3b8',width:1.5}}]
+  });
+  window.addEventListener('resize',()=>{c1.resize();c2.resize();});
+  _mmCharts = [c1, c2];
+}
+</script>
+</body>
+</html>

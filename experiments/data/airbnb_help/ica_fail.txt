@@ -1,0 +1,42 @@
+1237: Expecting ',' delimiter: line 21 column 4 (char 1129)
+1312: missing ICA fields
+1383: Expecting ',' delimiter: line 32 column 4 (char 1290)
+1425: missing ICA fields
+1436: Expecting ',' delimiter: line 6 column 4 (char 207)
+2208: Expecting ',' delimiter: line 24 column 4 (char 962)
+2239: Expecting ',' delimiter: line 27 column 4 (char 935)
+2297: 'NoneType' object has no attribute 'group'
+2303: Expecting ',' delimiter: line 39 column 4 (char 986)
+2298: The read operation timed out
+2319: Expecting ',' delimiter: line 50 column 4 (char 1708)
+2324: Expecting ',' delimiter: line 63 column 4 (char 2366)
+2331: Expecting ',' delimiter: line 29 column 4 (char 1107)
+2447: The read operation timed out
+1237: Expecting ',' delimiter: line 21 column 4 (char 1095)
+1425: missing ICA fields
+1383: Expecting ',' delimiter: line 22 column 4 (char 1156)
+2208: Expecting ',' delimiter: line 36 column 4 (char 1031)
+2297: 'NoneType' object has no attribute 'group'
+2298: Expecting ',' delimiter: line 52 column 4 (char 1249)
+2303: Expecting ',' delimiter: line 39 column 4 (char 1173)
+2319: Expecting ',' delimiter: line 50 column 4 (char 1718)
+2324: Expecting ',' delimiter: line 62 column 4 (char 1549)
+2331: Expecting ',' delimiter: line 31 column 4 (char 848)
+3831: Expecting ',' delimiter: line 57 column 4 (char 1600)
+3833: Expecting ',' delimiter: line 20 column 4 (char 496)
+3870: Expecting ',' delimiter: line 31 column 4 (char 1172)
+4169: Expecting ',' delimiter: line 37 column 4 (char 1809)
+475: Expecting ',' delimiter: line 23 column 4 (char 730)
+1383: Expecting ',' delimiter: line 33 column 4 (char 1446)
+1425: missing ICA fields
+2297: 'NoneType' object has no attribute 'group'
+2208: Expecting ',' delimiter: line 29 column 4 (char 988)
+2298: Expecting ',' delimiter: line 52 column 4 (char 1248)
+2303: Expecting ',' delimiter: line 41 column 4 (char 1141)
+2319: Expecting ',' delimiter: line 50 column 4 (char 1616)
+2324: Expecting ',' delimiter: line 62 column 4 (char 1552)
+2331: Expecting ',' delimiter: line 31 column 4 (char 1078)
+3831: Expecting ',' delimiter: line 57 column 4 (char 1593)
+3833: Expecting ',' delimiter: line 21 column 4 (char 520)
+4169: Expecting ',' delimiter: line 41 column 4 (char 1805)
+475: Expecting ',' delimiter: line 15 column 4 (char 551)
