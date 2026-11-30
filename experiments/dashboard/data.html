@@ -82,7 +82,7 @@
 </div>
 <script>
 const FMT_LABEL = { jsonl: 'JSONL', dir: '目录', dir2: '对照', txt: 'TXT', report: 'JSON' };
-const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 let GROUPS = [];   // [{name, ids:[ds]}]
 let DATA = [];     // id -> ds
 
@@ -91,7 +91,7 @@ function convHtml(conv) {
   return (conv.conversations || []).map(t => {
     const role = t.role === 'user' ? 'u' : t.role === 'assistant' ? 'a' : 's';
     const who = t.role === 'user' ? '问' : t.role === 'assistant' ? '答' : t.role;
-    return `<div class="turn ${role}"><span class="who">${who}</span>${esc(t.content)}</div>`;
+    return `<div class="turn ${role}"><span class="who">${esc(who)}</span>${esc(t.content)}</div>`;
   }).join('');
 }
 function itemHtml(obj, i) {
@@ -154,7 +154,8 @@ async function togglePv(id) {
     if (ob) ob.textContent = '展开预览';
   });
   pv.classList.add('open'); btn.textContent = '收起';
-  if (!pv.dataset.loaded) { pv.dataset.loaded = '1'; pvSkip[id] = 0; await loadPv(id); }
+  // loaded 只在加载成功后置位：失败时下次展开重试，不永久空白
+  if (!pv.dataset.loaded) { pvSkip[id] = 0; if (await loadPv(id)) pv.dataset.loaded = '1'; }
   // 长内容展开后从卡片开头看起（scroll-margin-top 避开 sticky tab 栏）
   document.getElementById('ds-' + id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
@@ -166,8 +167,10 @@ async function loadPv(id, more = false) {
   const q = new URLSearchParams({ id });
   q.set('skip', pvSkip[id] || 0);
   q.set('n', ds.kind === 'jsonl' ? 5 : 999);   // 目录类一次全列（几十上百个文件也不过几十 KB）
-  const r = await (await fetch('/api/data/preview?' + q)).json();
-  if (r.error) { pv.innerHTML = `<div class="empty">${esc(r.error)}</div>`; return; }
+  let r;
+  try { r = await (await fetch('/api/data/preview?' + q)).json(); }
+  catch (e) { pv.innerHTML = `<div class="empty">加载失败：${esc(e.message)}</div>`; return false; }
+  if (r.error) { pv.innerHTML = `<div class="empty">${esc(r.error)}</div>`; return false; }
 
   if (r.kind === 'jsonl') {
     const start = r.skip;
@@ -187,13 +190,15 @@ async function loadPv(id, more = false) {
   } else {
     pv.innerHTML = `<div class="pv-note">${esc(r.name)}${r.note ? ' · ' + esc(r.note) : ''}</div><pre class="raw">${esc(r.text)}</pre>`;
   }
+  return true;
 }
 
 function dirListHtml(id, r) {
-  // 目录类一次全列，不分页
-  let h = `<div class="pv-note">共 ${r.total} 个文件，点文件名看内容：</div><table class="pv-file-list">`;
+  // 目录类一次全列，不分页；文件名走 JSON.stringify 进内联 JS（单引号文件名不会逃逸 JS 字符串）
+  let h = `<div class="pv-note">共 ${r.total} 个文件，点文件名看内容` +
+    (r.files.length < r.total ? `（服务端上限 999，仅列前 ${r.files.length} 个）` : '') + `：</div><table class="pv-file-list">`;
   h += r.files.map(f =>
-    `<tr><td><a onclick="viewFile('${id}','${esc(f.name)}')">${esc(f.name)}</a></td><td class="sz">${esc(f.size)}</td></tr>`).join('');
+    `<tr><td><a onclick="viewFile('${id}', ${esc(JSON.stringify(f.name))})">${esc(f.name)}</a></td><td class="sz">${esc(f.size)}</td></tr>`).join('');
   h += `</table>`;
   return h;
 }
@@ -201,7 +206,9 @@ function dirListHtml(id, r) {
 async function viewFile(id, name) {
   const pv = document.getElementById('pv-' + id);
   const q = new URLSearchParams({ id, file: name });
-  const r = await (await fetch('/api/data/preview?' + q)).json();
+  let r;
+  try { r = await (await fetch('/api/data/preview?' + q)).json(); }
+  catch (e) { pv.innerHTML = `<div class="empty">加载失败：${esc(e.message)}</div>`; return; }
   if (r.error) { pv.innerHTML = `<div class="empty">${esc(r.error)}</div>`; return; }
   pv.innerHTML = `<a class="pv-back" onclick="pvSkip['${id}']=0;loadPv('${id}')">← 返回文件列表</a>` +
     `<div class="pv-note">${esc(r.name)}${r.note ? ' · ' + esc(r.note) : ''}</div><pre class="raw">${esc(r.text)}</pre>`;
@@ -210,7 +217,9 @@ async function viewFile(id, name) {
 }
 
 (async function init() {
-  const d = await (await fetch('/api/data/list')).json();
+  let d;
+  try { d = await (await fetch('/api/data/list')).json(); }
+  catch (e) { document.getElementById('panes').innerHTML = `<div class="empty">数据服务未响应：${esc(e.message)}</div>`; return; }
   DATA = d.datasets;
   renderStats(DATA);
   const order = [];
