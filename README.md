@@ -195,7 +195,8 @@ cd experiments && python serve.py   # http://127.0.0.1:8790
 | [QwenLM/Qwen3](https://github.com/QwenLM/Qwen3) | 通义千问 Qwen3 开源模型（0.6B / 4B 等） | MLX 线的底座模型（MLX 4bit 量化版）；qwen3 系列亦是上游 minimind 合成数据的蒸馏教师之一 |
 | [BAAI/bge-small-zh-v1.5](https://huggingface.co/BAAI/bge-small-zh-v1.5) | 智源开源中文嵌入模型（ONNX 版 [Xenova/bge-small-zh-v1.5](https://huggingface.co/Xenova/bge-small-zh-v1.5)，95MB） | RAG 实验的向量检索编码器（零 torch 依赖，onnxruntime 推理） |
 | Airbnb 客服论文集（含 [ICA, arXiv:2510.10331](https://arxiv.org/abs/2510.10331)） | Airbnb 客服 AI 的公开研究（Incremental Consolidating Agent 等 6 篇） | 客服助手实验的方法论来源；ICA 结构化知识转训练数据的 A/B 对照实验反向印证了其 ICA+RAG 技术选型 |
-| [jerrybobai.github.io](https://jerrybobai.github.io) | 个人博客，《上手 MLE》系列（已发布 4 篇 + 术语番外） | 本仓库实验的系列文章化产出，实验数据同源 |
+| [jerrybob.com](https://jerrybob.com) | 个人站「Jerry 的一人公司」——判断、方法与踩坑，《上手 MLE》系列在其中 | 本仓库实验的系列文章化产出，实验数据同源 |
+| [onemac.fun](https://onemac.fun) | 造物站「One Mac · 造物间」：游戏、教育、3D 世界与在线小测 | 同一台 Mac 的另一条产品线，造物档案页含在线入口 |
 
 > 上述本地目录（`~/Projects/nanogpt`、`~/Projects/mlx-lab`）为个人环境路径，克隆本仓库不会包含它们；表中已注明各部分归属，避免「在仓库里找不到代码」的困惑。
 
